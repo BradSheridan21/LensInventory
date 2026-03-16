@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{% if lens %}Edit Lens{% else %}Add Lens{% endif %} — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+
+    <div class="d-flex align-items-center mb-4 gap-2">
+      <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i>
+      </a>
+      <h2 class="mb-0">
+        {% if lens %}
+          <i class="bi bi-pencil-square me-2 text-primary"></i>Edit Lens Blank
+        {% else %}
+          <i class="bi bi-plus-circle me-2 text-primary"></i>Add Lens Blank
+        {% endif %}
+      </h2>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <form method="post" novalidate>
+
+          <!-- Material -->
+          <div class="mb-3">
+            <label for="material" class="form-label fw-semibold">Material</label>
+            <select name="material" id="material" class="form-select" required>
+              <option value="" disabled {% if not lens %}selected{% endif %}>Select material…</option>
+              {% set mats = ['CR-39', 'Polycarbonate', 'Trivex', 'Hi-Index 1.60', 'Hi-Index 1.67', 'Hi-Index 1.74', 'Glass'] %}
+              {% for m in mats %}
+                <option value="{{ m }}" {% if lens and lens.material == m %}selected{% endif %}>{{ m }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <!-- Base Curve & Diameter -->
+          <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+              <label for="base_curve" class="form-label fw-semibold">Base Curve</label>
+              <div class="input-group">
+                <input type="number" name="base_curve" id="base_curve" class="form-control"
+                       step="0.25" min="0" max="12"
+                       value="{{ lens.base_curve if lens else '' }}"
+                       placeholder="e.g. 6.00" required />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+            <div class="col-sm-6">
+              <label for="diameter" class="form-label fw-semibold">Diameter</label>
+              <div class="input-group">
+                <input type="number" name="diameter" id="diameter" class="form-control"
+                       step="0.5" min="50" max="90"
+                       value="{{ lens.diameter if lens else '' }}"
+                       placeholder="e.g. 70.0" required />
+                <span class="input-group-text">mm</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Power Range -->
+          <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+              <label for="power_min" class="form-label fw-semibold">Power Min (sphere)</label>
+              <div class="input-group">
+                <input type="number" name="power_min" id="power_min" class="form-control"
+                       step="0.25" min="-30" max="30"
+                       value="{{ lens.power_min if lens else '' }}"
+                       placeholder="e.g. -6.00" required />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+            <div class="col-sm-6">
+              <label for="power_max" class="form-label fw-semibold">Power Max (sphere)</label>
+              <div class="input-group">
+                <input type="number" name="power_max" id="power_max" class="form-control"
+                       step="0.25" min="-30" max="30"
+                       value="{{ lens.power_max if lens else '' }}"
+                       placeholder="e.g. +2.00" required />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Drawer Location & Quantity -->
+          <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+              <label for="drawer_location" class="form-label fw-semibold">Drawer Location</label>
+              <input type="text" name="drawer_location" id="drawer_location" class="form-control text-uppercase"
+                     maxlength="5" pattern="[A-Ea-e][1-9]|[A-Ea-e][1-4][0-9]?"
+                     value="{{ lens.drawer_location if lens else '' }}"
+                     placeholder="e.g. B3" required />
+              <div class="form-text">Row A–E, column 1–4 (e.g. A1, C3, E4)</div>
+            </div>
+            <div class="col-sm-6">
+              <label for="quantity" class="form-label fw-semibold">Quantity</label>
+              <input type="number" name="quantity" id="quantity" class="form-control"
+                     min="0" step="1"
+                     value="{{ lens.quantity if lens else 0 }}"
+                     required />
+              <div class="form-text">Number of pairs currently in drawer</div>
+            </div>
+          </div>
+
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-check-lg me-1"></i>
+              {% if lens %}Save Changes{% else %}Add Lens Blank{% endif %}
+            </button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+
+        </form>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Auto-uppercase drawer location input
+  document.getElementById('drawer_location').addEventListener('input', function() {
+    this.value = this.value.toUpperCase();
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Search Rx — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <h2 class="mb-0"><i class="bi bi-search me-2 text-primary"></i>Search by Rx Power</h2>
+</div>
+
+<!-- Search form -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-sm-3">
+        <label for="power" class="form-label fw-semibold">Sphere Power (D)</label>
+        <input type="number" name="power" id="power" class="form-control"
+               step="0.25" min="-30" max="30"
+               value="{{ power }}" placeholder="e.g. -2.50" />
+      </div>
+      <div class="col-sm-3">
+        <label for="material" class="form-label fw-semibold">Material (optional)</label>
+        <select name="material" id="material" class="form-select">
+          <option value="">All materials</option>
+          {% for m in materials %}
+            <option value="{{ m }}" {% if m == material_filter %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-3">
+        <label for="base_curve" class="form-label fw-semibold">Base Curve (optional)</label>
+        <select name="base_curve" id="base_curve" class="form-select">
+          <option value="">Any</option>
+          {% for bc in base_curves %}
+            <option value="{{ bc }}" {% if bc|string == bc_filter %}selected{% endif %}>{{ "%.2f"|format(bc) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-3">
+        <button type="submit" class="btn btn-primary w-100">
+          <i class="bi bi-search me-1"></i>Find Lenses
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if error %}
+  <div class="alert alert-danger">{{ error }}</div>
+{% elif power %}
+  <h5 class="mb-3">
+    Results for <span class="text-primary fw-bold">{{ '%+.2f'|format(power|float) }} D</span>
+    {% if material_filter %} &mdash; {{ material_filter }}{% endif %}
+    {% if bc_filter %} &mdash; BC {{ bc_filter }}{% endif %}
+    <span class="text-muted small ms-2">({{ results|length }} found)</span>
+  </h5>
+
+  {% if results %}
+    <div class="card shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>Drawer</th>
+              <th>Material</th>
+              <th>Base Curve</th>
+              <th>Diameter</th>
+              <th>Power Range</th>
+              <th>Qty</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lens in results %}
+            <tr {% if lens.is_low_stock %}class="low-stock-row"{% endif %}>
+              <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
+              <td>
+                <span class="badge
+                  {% if lens.material == 'CR-39' %}bg-primary
+                  {% elif lens.material == 'Polycarbonate' %}text-white" style="background:#6f42c1
+                  {% elif lens.material == 'Trivex' %}bg-success
+                  {% elif 'Hi-Index' in lens.material %}bg-warning text-dark
+                  {% else %}bg-secondary{% endif %}">
+                  {{ lens.material }}
+                </span>
+              </td>
+              <td>{{ "%.2f"|format(lens.base_curve) }}</td>
+              <td>{{ "%.1f"|format(lens.diameter) }} mm</td>
+              <td class="font-monospace">{{ lens.power_range_display }}</td>
+              <td>
+                <span class="fw-bold {% if lens.is_low_stock %}text-danger{% endif %}">
+                  {{ lens.quantity }}
+                  {% if lens.is_low_stock %}
+                    <i class="bi bi-exclamation-triangle-fill text-warning" title="Low stock"></i>
+                  {% endif %}
+                </span>
+              </td>
+              <td class="text-end">
+                <a href="{{ url_for('edit_lens', lens_id=lens.id) }}" class="btn btn-outline-primary btn-sm">
+                  <i class="bi bi-pencil me-1"></i>Edit
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning text-center py-4">
+      <i class="bi bi-search fs-2 d-block mb-2"></i>
+      No lens blanks cover power <strong>{{ '%+.2f'|format(power|float) }} D</strong>
+      with the selected filters.
+    </div>
+  {% endif %}
+{% else %}
+  <div class="text-center text-muted py-5">
+    <i class="bi bi-eyeglasses fs-1 d-block mb-2"></i>
+    Enter a sphere power above to find matching lens blanks.
+  </div>
+{% endif %}
+{% endblock %}

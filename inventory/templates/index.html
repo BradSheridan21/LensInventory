@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Inventory Dashboard</h2>
+  <a href="{{ url_for('add_lens') }}" class="btn btn-primary">
+    <i class="bi bi-plus-circle me-1"></i>Add Lens Blank
+  </a>
+</div>
+
+<!-- Stats row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card stat-card primary h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Total SKUs</div>
+        <div class="fs-2 fw-bold text-primary">{{ total_lenses }}</div>
+        <div class="text-muted small">unique lens blanks</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card success h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Total Units</div>
+        <div class="fs-2 fw-bold text-success">{{ total_units }}</div>
+        <div class="text-muted small">pairs in stock</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card warning h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Low Stock</div>
+        <div class="fs-2 fw-bold text-warning">{{ low_stock_count }}</div>
+        <div class="text-muted small">
+          SKUs at &le;5 units
+          {% if low_stock_count > 0 %}
+            <a href="{{ url_for('low_stock') }}" class="ms-1 text-warning">view &rarr;</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="card shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-auto">
+        <label class="col-form-label fw-semibold">Filter:</label>
+      </div>
+      <div class="col-auto">
+        <select name="material" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All materials</option>
+          {% for m in materials %}
+            <option value="{{ m }}" {% if m == material_filter %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto ms-auto">
+        <label class="col-form-label fw-semibold">Sort:</label>
+      </div>
+      <div class="col-auto">
+        <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="drawer_location" {% if sort_by == 'drawer_location' %}selected{% endif %}>Drawer</option>
+          <option value="material"        {% if sort_by == 'material'        %}selected{% endif %}>Material</option>
+          <option value="base_curve"      {% if sort_by == 'base_curve'      %}selected{% endif %}>Base Curve</option>
+          <option value="diameter"        {% if sort_by == 'diameter'        %}selected{% endif %}>Diameter</option>
+          <option value="quantity"        {% if sort_by == 'quantity'        %}selected{% endif %}>Quantity</option>
+          <option value="date_added"      {% if sort_by == 'date_added'      %}selected{% endif %}>Date Added</option>
+        </select>
+      </div>
+      {% if material_filter %}
+        <div class="col-auto">
+          <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">Clear</a>
+        </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<!-- Table -->
+{% if lenses %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>Drawer</th>
+          <th>Material</th>
+          <th>Base Curve</th>
+          <th>Diameter</th>
+          <th>Power Range</th>
+          <th>Qty</th>
+          <th>Date Added</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lens in lenses %}
+        <tr {% if lens.is_low_stock %}class="low-stock-row"{% endif %}>
+          <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
+          <td>
+            <span class="badge
+              {% if lens.material == 'CR-39' %}bg-primary
+              {% elif lens.material == 'Polycarbonate' %}bg-purple text-white" style="background:#6f42c1
+              {% elif lens.material == 'Trivex' %}bg-success
+              {% elif 'Hi-Index' in lens.material %}bg-warning text-dark
+              {% else %}bg-secondary{% endif %}">
+              {{ lens.material }}
+            </span>
+          </td>
+          <td>{{ "%.2f"|format(lens.base_curve) }}</td>
+          <td>{{ "%.1f"|format(lens.diameter) }} mm</td>
+          <td class="font-monospace">{{ lens.power_range_display }}</td>
+          <td>
+            <div class="d-flex align-items-center gap-1">
+              <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}" class="d-inline">
+                <input type="hidden" name="delta" value="-1">
+                <button type="submit" class="btn btn-outline-secondary btn-sm px-1 py-0"
+                        {% if lens.quantity == 0 %}disabled{% endif %}>
+                  <i class="bi bi-dash"></i>
+                </button>
+              </form>
+              <span class="fw-bold {% if lens.is_low_stock %}text-danger{% endif %} px-1">
+                {{ lens.quantity }}
+                {% if lens.is_low_stock %}<i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Low stock"></i>{% endif %}
+              </span>
+              <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}" class="d-inline">
+                <input type="hidden" name="delta" value="1">
+                <button type="submit" class="btn btn-outline-secondary btn-sm px-1 py-0">
+                  <i class="bi bi-plus"></i>
+                </button>
+              </form>
+            </div>
+          </td>
+          <td class="text-muted small">{{ lens.date_added.strftime('%Y-%m-%d') }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('edit_lens', lens_id=lens.id) }}" class="btn btn-outline-primary btn-sm me-1">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    data-bs-toggle="modal" data-bs-target="#deleteModal{{ lens.id }}">
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+  <div class="alert alert-info text-center py-5">
+    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+    No lens blanks found.
+    <a href="{{ url_for('add_lens') }}" class="alert-link">Add one now.</a>
+  </div>
+{% endif %}
+
+<!-- Delete modals -->
+{% for lens in lenses %}
+<div class="modal fade" id="deleteModal{{ lens.id }}" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title">Confirm Delete</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        Delete <strong>{{ lens.material }}</strong> BC{{ lens.base_curve }} from drawer
+        <strong>{{ lens.drawer_location }}</strong>?
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <form method="post" action="{{ url_for('delete_lens', lens_id=lens.id) }}" class="d-inline">
+          <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

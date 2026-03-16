@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Match Results — {{ job.job_number }} — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2 flex-wrap">
+  <a href="{{ url_for('job_detail', job_id=job.id) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div class="me-auto">
+    <h2 class="mb-0">
+      <i class="bi bi-bullseye me-2 text-primary"></i>Match Results
+    </h2>
+    <div class="text-muted small mt-1">
+      <span class="font-monospace">{{ job.job_number }}</span>
+      {% if job.patient_name %}&nbsp;&mdash;&nbsp;{{ job.patient_name }}{% endif %}
+    </div>
+  </div>
+  <a href="{{ url_for('job_detail', job_id=job.id) }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-eye me-1"></i>View Job
+  </a>
+</div>
+
+<!-- Material preference filter -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-auto">
+        <label class="col-form-label fw-semibold small">Material preference:</label>
+      </div>
+      <div class="col-auto">
+        <select name="material" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Any material</option>
+          {% for m in materials %}
+            <option value="{{ m }}" {% if m == material_pref %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if material_pref %}
+        <div class="col-auto">
+          <a href="{{ url_for('job_match', job_id=job.id) }}" class="btn btn-outline-secondary btn-sm">Clear</a>
+        </div>
+      {% endif %}
+      <div class="col-auto ms-auto text-muted small">
+        <i class="bi bi-info-circle me-1"></i>Click "Select" to assign a blank to this job.
+      </div>
+    </form>
+  </div>
+</div>
+
+{% macro eye_results(eye_label, eye_slug, eye_class, sphere, cylinder, axis, add, matches, current_blank) %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header fw-semibold d-flex align-items-center gap-2">
+    <span class="badge {{ eye_class }} px-2 py-1">{{ eye_label }}</span>
+    <span>Matches for
+      {% if sphere is not none %}
+        <span class="font-monospace">
+          {{ '%+.2f'|format(sphere) }}
+          {% if cylinder %} / {{ '%+.2f'|format(cylinder) }}{% endif %}
+          {% if axis %} x{{ '%03d'|format(axis) }}{% endif %}
+          {% if add %} Add {{ '%+.2f'|format(add) }}{% endif %}
+        </span>
+      {% else %}
+        <span class="text-muted">no {{ eye_label }} sphere entered</span>
+      {% endif %}
+    </span>
+    {% if current_blank %}
+      <span class="ms-auto badge bg-success">
+        <i class="bi bi-check2 me-1"></i>Assigned: {{ current_blank.drawer_location }}
+      </span>
+    {% endif %}
+  </div>
+
+  <div class="card-body p-0">
+    {% if sphere is none %}
+      <div class="text-muted text-center py-4">No {{ eye_label }} prescription entered for this job.</div>
+    {% elif matches %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th style="width:60px">Score</th>
+              <th>Blank</th>
+              <th>Material</th>
+              <th>Power Range</th>
+              <th>Base Curve</th>
+              <th>In Stock</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in matches %}
+            {% set blank = m.blank %}
+            {% set conf  = m.confidence %}
+            <tr {% if current_blank and current_blank.id == blank.id %}class="table-info"{% endif %}>
+              <td>
+                <div class="d-flex flex-column align-items-center gap-1">
+                  <span class="fw-bold
+                    {% if conf >= 70 %}text-success
+                    {% elif conf >= 40 %}text-warning
+                    {% else %}text-danger{% endif %}">
+                    {{ conf }}%
+                  </span>
+                  <div style="width:40px;height:6px;background:var(--bg-secondary);border-radius:3px;overflow:hidden;">
+                    <div style="width:{{ conf }}%;height:100%;border-radius:3px;background:
+                      {% if conf >= 70 %}#198754{% elif conf >= 40 %}#ffc107{% else %}#dc3545{% endif %};">
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="drawer-badge fs-6">{{ blank.drawer_location }}</span>
+              </td>
+              <td>
+                {% if blank.material == 'CR-39' %}
+                  <span class="badge bg-primary">{{ blank.material }}</span>
+                {% elif blank.material == 'Polycarbonate' %}
+                  <span class="badge" style="background:#6f42c1;color:white">{{ blank.material }}</span>
+                {% elif blank.material == 'Trivex' %}
+                  <span class="badge bg-success">{{ blank.material }}</span>
+                {% elif 'Hi-Index' in blank.material %}
+                  <span class="badge bg-warning text-dark">{{ blank.material }}</span>
+                {% else %}
+                  <span class="badge bg-secondary">{{ blank.material }}</span>
+                {% endif %}
+              </td>
+              <td class="font-monospace small">{{ blank.power_range_display }}</td>
+              <td class="small">{{ '%.2f'|format(blank.base_curve) }}</td>
+              <td>
+                <span class="fw-bold {% if blank.is_low_stock %}text-danger{% endif %}">
+                  {{ blank.quantity }}
+                </span>
+                {% if blank.is_low_stock %}
+                  <i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Low stock"></i>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                {% if current_blank and current_blank.id == blank.id %}
+                  <span class="badge bg-success py-2 px-3">
+                    <i class="bi bi-check2 me-1"></i>Selected
+                  </span>
+                {% else %}
+                  <form method="post" action="{{ url_for('job_assign_blank', job_id=job.id) }}" class="d-inline">
+                    <input type="hidden" name="eye" value="{{ eye_slug }}">
+                    <input type="hidden" name="blank_id" value="{{ blank.id }}">
+                    <button type="submit" class="btn btn-sm btn-primary">
+                      <i class="bi bi-check2-circle me-1"></i>Select
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="text-center py-4">
+        <i class="bi bi-exclamation-triangle text-warning fs-2 d-block mb-2"></i>
+        <strong>No matching blanks in stock.</strong>
+        <div class="text-muted small mt-1">
+          Check that lens blanks covering
+          <span class="font-monospace fw-semibold">{{ '%+.2f'|format(sphere) }} D</span>
+          are available and have stock &gt; 0.
+        </div>
+        <a href="{{ url_for('low_stock') }}" class="btn btn-outline-warning btn-sm mt-3">
+          <i class="bi bi-exclamation-triangle me-1"></i>View Low Stock
+        </a>
+        <a href="{{ url_for('add_lens') }}" class="btn btn-outline-primary btn-sm mt-3 ms-2">
+          <i class="bi bi-plus-circle me-1"></i>Add Lens Blank
+        </a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{{ eye_results('OD', 'od', 'bg-primary',
+               job.od_sphere, job.od_cylinder, job.od_axis, job.od_add,
+               od_matches, job.od_blank) }}
+
+{{ eye_results('OS', 'os', 'bg-success',
+               job.os_sphere, job.os_cylinder, job.os_axis, job.os_add,
+               os_matches, job.os_blank) }}
+
+<!-- Proceed / actions -->
+<div class="d-flex gap-2 flex-wrap mt-2">
+  <a href="{{ url_for('job_detail', job_id=job.id) }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Back to Job Detail
+  </a>
+  {% if job.od_blank or job.os_blank %}
+    {% if job.status in ['pending', 'matched'] %}
+      <form method="post" action="{{ url_for('job_confirm_pull', job_id=job.id) }}" class="d-inline">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-box-arrow-down me-1"></i>Confirm Pull &amp; Deduct Stock
+        </button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+
+{% endblock %}

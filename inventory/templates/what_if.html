@@ -1,0 +1,943 @@
+{% extends "base.html" %}
+{% block title %}What-If Simulator — Lens Inventory{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Page-level tokens ─────────────────────────────────────────────────── */
+  :root {
+    --sim-purple: #7c3aed;
+    --sim-purple-light: #a855f7;
+    --sim-glow: rgba(124, 58, 237, 0.35);
+    --sim-green: #10b981;
+    --sim-yellow: #f59e0b;
+    --sim-red: #ef4444;
+    --sim-card-bg: var(--surface);
+  }
+
+  /* ── Header ─────────────────────────────────────────────────────────────── */
+  .sim-header {
+    background: linear-gradient(135deg, #0f0024 0%, #1a0040 50%, #0a001a 100%);
+    border-radius: 16px;
+    padding: 2rem 2.5rem;
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(124, 58, 237, 0.3);
+  }
+  .sim-header::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 20% 50%, rgba(124,58,237,0.2) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 30%, rgba(168,85,247,0.15) 0%, transparent 50%);
+    pointer-events: none;
+  }
+  .sim-header-title {
+    font-size: 2.4rem;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: -0.5px;
+    text-shadow: 0 0 30px rgba(168, 85, 247, 0.6);
+    line-height: 1.1;
+  }
+  .sim-header-subtitle {
+    color: rgba(168, 85, 247, 0.85);
+    font-size: 1rem;
+    margin-top: 0.4rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+  .sim-orb {
+    position: absolute;
+    right: 2rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 5rem;
+    opacity: 0.25;
+    filter: blur(1px);
+    animation: orbFloat 4s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes orbFloat {
+    0%, 100% { transform: translateY(-50%) scale(1); }
+    50%       { transform: translateY(-55%) scale(1.06); }
+  }
+
+  /* ── Layout panels ───────────────────────────────────────────────────────── */
+  .sim-panel {
+    background: var(--sim-card-bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    height: 100%;
+  }
+  .sim-panel-title {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 1.25rem;
+  }
+
+  /* ── Slider inputs ───────────────────────────────────────────────────────── */
+  .sim-slider-row { margin-bottom: 1.25rem; }
+  .sim-slider-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 0.35rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .sim-slider-val {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--sim-purple-light);
+    min-width: 3.5rem;
+    text-align: right;
+  }
+  .form-range::-webkit-slider-thumb { background: var(--sim-purple); }
+  .form-range::-moz-range-thumb { background: var(--sim-purple); border-color: var(--sim-purple); }
+  .form-range::-webkit-slider-runnable-track { background: var(--border); border-radius: 4px; }
+  .form-range:focus { outline: none; box-shadow: none; }
+
+  /* ── Power distribution buttons ─────────────────────────────────────────── */
+  .dist-btn-group { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .dist-btn {
+    flex: 1 1 auto;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .dist-btn:hover {
+    border-color: var(--sim-purple);
+    color: var(--sim-purple-light);
+    background: rgba(124,58,237,0.08);
+  }
+  .dist-btn.active {
+    border-color: var(--sim-purple);
+    background: rgba(124,58,237,0.18);
+    color: var(--sim-purple-light);
+    box-shadow: 0 0 8px var(--sim-glow);
+  }
+
+  /* ── Preset buttons ──────────────────────────────────────────────────────── */
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.75rem; }
+  .preset-btn {
+    padding: 0.6rem 0.5rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: var(--text);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s ease;
+    line-height: 1.3;
+  }
+  .preset-btn:hover {
+    border-color: var(--sim-purple);
+    background: rgba(124,58,237,0.1);
+    color: var(--sim-purple-light);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px var(--sim-glow);
+  }
+  .preset-btn .preset-name { display: block; font-size: 0.85rem; }
+  .preset-btn .preset-sub  { display: block; font-size: 0.7rem; font-weight: 500; color: var(--text-muted); margin-top: 2px; }
+
+  /* ── Run button ──────────────────────────────────────────────────────────── */
+  .run-btn {
+    width: 100%;
+    padding: 0.85rem;
+    font-size: 1.05rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    color: #fff;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 20px var(--sim-glow);
+    margin-top: 1rem;
+  }
+  .run-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(124,58,237,0.55);
+    background: linear-gradient(135deg, #6d28d9, #9333ea);
+  }
+  .run-btn:active { transform: translateY(0); }
+  .run-btn.loading {
+    pointer-events: none;
+    opacity: 0.85;
+  }
+  @keyframes btnPulse {
+    0%, 100% { box-shadow: 0 4px 20px var(--sim-glow); }
+    50%       { box-shadow: 0 8px 35px rgba(168,85,247,0.65); }
+  }
+  .run-btn:not(.loading) { animation: btnPulse 3s ease-in-out infinite; }
+
+  /* ── Loading overlay ─────────────────────────────────────────────────────── */
+  #simLoading {
+    display: none;
+    text-align: center;
+    padding: 3rem 1rem;
+  }
+  .loading-spinner {
+    width: 52px; height: 52px;
+    border: 4px solid var(--border);
+    border-top-color: var(--sim-purple);
+    border-radius: 50%;
+    animation: spin 0.75s linear infinite;
+    margin: 0 auto 1rem;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--sim-purple-light);
+  }
+  .loading-sub { font-size: 0.82rem; color: var(--text-muted); margin-top: 0.3rem; }
+
+  /* ── Results placeholder ─────────────────────────────────────────────────── */
+  #simPlaceholder {
+    text-align: center;
+    padding: 4rem 1rem;
+    color: var(--text-muted);
+  }
+  .placeholder-orb {
+    font-size: 4rem;
+    opacity: 0.3;
+    display: block;
+    margin-bottom: 1rem;
+    animation: orbFloat 5s ease-in-out infinite;
+  }
+
+  /* ── Fulfillment Rate display ────────────────────────────────────────────── */
+  .fulfillment-ring {
+    text-align: center;
+    margin-bottom: 1.5rem;
+  }
+  .fulfillment-pct {
+    font-size: 4.5rem;
+    font-weight: 900;
+    line-height: 1;
+    transition: all 0.4s ease;
+  }
+  .fulfillment-label { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-top: 0.25rem; }
+  .rate-perfect  { color: #10b981; text-shadow: 0 0 20px rgba(16,185,129,0.5); }
+  .rate-good     { color: #34d399; }
+  .rate-warning  { color: #f59e0b; text-shadow: 0 0 20px rgba(245,158,11,0.4); }
+  .rate-danger   { color: #ef4444; text-shadow: 0 0 20px rgba(239,68,68,0.5); }
+
+  /* ── Progress bar ───────────────────────────────────────────────────────── */
+  .sim-progress {
+    height: 10px;
+    border-radius: 5px;
+    background: var(--border);
+    overflow: hidden;
+    margin-bottom: 0.4rem;
+  }
+  .sim-progress-bar {
+    height: 100%;
+    border-radius: 5px;
+    transition: width 1s cubic-bezier(.2,.8,.3,1);
+    width: 0%;
+  }
+  .bar-perfect { background: linear-gradient(90deg, #10b981, #34d399); }
+  .bar-good    { background: linear-gradient(90deg, #34d399, #6ee7b7); }
+  .bar-warning { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .bar-danger  { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+  /* ── Summary stat cards ─────────────────────────────────────────────────── */
+  .sim-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1.25rem; }
+  .sim-stat {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem;
+    text-align: center;
+  }
+  .sim-stat .ss-val {
+    font-size: 1.8rem;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .sim-stat .ss-lbl { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 2px; }
+  .sim-stat.success .ss-val { color: var(--sim-green); }
+  .sim-stat.warning .ss-val { color: var(--sim-yellow); }
+  .sim-stat.danger  .ss-val { color: var(--sim-red); }
+  .sim-stat.info    .ss-val { color: #60a5fa; }
+
+  /* ── Stockout timeline ───────────────────────────────────────────────────── */
+  .stockout-timeline { list-style: none; padding: 0; margin: 0; }
+  .stockout-timeline li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 0.83rem;
+  }
+  .stockout-timeline li:last-child { border-bottom: none; }
+  .so-day {
+    background: #ef4444;
+    color: #fff;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .so-material { font-weight: 700; color: var(--text); }
+  .so-drawer   { color: var(--text-muted); font-size: 0.78rem; }
+  .so-job      { color: var(--text-muted); font-size: 0.75rem; margin-left: auto; flex-shrink: 0; }
+
+  /* ── Depleted items ──────────────────────────────────────────────────────── */
+  .depleted-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.55rem 0.75rem;
+    background: rgba(239,68,68,0.08);
+    border: 1px solid rgba(239,68,68,0.25);
+    border-radius: 8px;
+    margin-bottom: 0.4rem;
+    animation: depletedIn 0.4s ease both;
+  }
+  @keyframes depletedIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .depleted-item .di-name {
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: #ef4444;
+    text-decoration: line-through;
+    text-decoration-color: rgba(239,68,68,0.5);
+  }
+  .depleted-item .di-drawer { font-size: 0.75rem; color: var(--text-muted); }
+  .depleted-item .di-was    { font-size: 0.75rem; color: var(--text-muted); }
+
+  /* ── Critically low items ────────────────────────────────────────────────── */
+  .critical-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    background: rgba(245,158,11,0.08);
+    border: 1px solid rgba(245,158,11,0.25);
+    border-radius: 8px;
+    margin-bottom: 0.4rem;
+    animation: depletedIn 0.4s ease both;
+  }
+  .critical-item .ci-name   { font-weight: 700; font-size: 0.85rem; color: #f59e0b; }
+  .critical-item .ci-drawer { font-size: 0.75rem; color: var(--text-muted); }
+  .critical-item .ci-qty    { font-size: 0.8rem; font-weight: 700; color: #fbbf24; }
+
+  /* ── Day-by-day table ────────────────────────────────────────────────────── */
+  .day-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .day-table td { font-size: 0.84rem; vertical-align: middle; }
+  .day-badge {
+    display: inline-block;
+    background: var(--sim-purple);
+    color: #fff;
+    border-radius: 5px;
+    padding: 1px 7px;
+    font-size: 0.72rem;
+    font-weight: 800;
+  }
+
+  /* ── Material usage bars ─────────────────────────────────────────────────── */
+  .mat-bar-row { margin-bottom: 0.55rem; }
+  .mat-bar-label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 3px; }
+  .mat-bar-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .mat-bar-fill  { height: 100%; border-radius: 4px; transition: width 1.2s cubic-bezier(.2,.8,.3,1); width: 0; }
+
+  /* ── Confetti banner ─────────────────────────────────────────────────────── */
+  #confettiBanner {
+    display: none;
+    text-align: center;
+    padding: 1.25rem 1rem;
+    background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(52,211,153,0.08));
+    border: 1px solid rgba(16,185,129,0.35);
+    border-radius: 12px;
+    margin-bottom: 1.25rem;
+  }
+  #confettiBanner .cb-title { font-size: 1.15rem; font-weight: 900; color: #10b981; }
+  #confettiBanner .cb-sub   { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.2rem; }
+
+  /* ── Section headings inside results ────────────────────────────────────── */
+  .res-section-title {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 1.25rem 0 0.6rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .res-section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── Count-up animation ──────────────────────────────────────────────────── */
+  @keyframes countUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .count-anim { animation: countUp 0.5s ease both; }
+
+  /* ── Responsive stacking ─────────────────────────────────────────────────── */
+  @media (max-width: 991px) {
+    .sim-header-title { font-size: 1.8rem; }
+    .sim-orb { display: none; }
+  }
+</style>
+
+<!-- ── Header ──────────────────────────────────────────────────────────────── -->
+<div class="sim-header">
+  <span class="sim-orb">&#x1F52E;</span>
+  <div class="sim-header-title">&#x1F52E; WHAT-IF SIMULATOR</div>
+  <div class="sim-header-subtitle">Simulate the future before it happens &mdash; see exactly which lenses run out, and when</div>
+</div>
+
+<!-- ── Two-column layout ───────────────────────────────────────────────────── -->
+<div class="row g-4">
+
+  <!-- LEFT: Configuration panel -->
+  <div class="col-lg-4">
+    <div class="sim-panel">
+      <div class="sim-panel-title">&#x2699;&#xFE0F; Scenario Configuration</div>
+
+      <!-- Number of jobs -->
+      <div class="sim-slider-row">
+        <div class="sim-slider-label">
+          <span>Number of Jobs</span>
+          <span class="sim-slider-val" id="lblJobs">20</span>
+        </div>
+        <input type="range" class="form-range" id="sliderJobs"
+               min="1" max="500" step="1" value="20"
+               oninput="syncSlider('Jobs', this.value)">
+        <div class="d-flex justify-content-between" style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">
+          <span>1</span><span>250</span><span>500</span>
+        </div>
+      </div>
+
+      <!-- Days to simulate -->
+      <div class="sim-slider-row">
+        <div class="sim-slider-label">
+          <span>Days to Simulate</span>
+          <span class="sim-slider-val" id="lblDays">1</span>
+        </div>
+        <input type="range" class="form-range" id="sliderDays"
+               min="1" max="30" step="1" value="1"
+               oninput="syncSlider('Days', this.value)">
+        <div class="d-flex justify-content-between" style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">
+          <span>1</span><span>15</span><span>30</span>
+        </div>
+      </div>
+
+      <!-- Rush % -->
+      <div class="sim-slider-row">
+        <div class="sim-slider-label">
+          <span>Rush Percentage</span>
+          <span class="sim-slider-val" id="lblRush">10%</span>
+        </div>
+        <input type="range" class="form-range" id="sliderRush"
+               min="0" max="100" step="5" value="10"
+               oninput="syncSlider('Rush', this.value)">
+        <div class="d-flex justify-content-between" style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">
+          <span>0%</span><span>50%</span><span>100%</span>
+        </div>
+      </div>
+
+      <!-- Material bias -->
+      <div class="mb-3">
+        <label class="form-label fw-semibold" style="font-size:0.88rem;">Material Bias</label>
+        <select class="form-select form-select-sm" id="selMaterial">
+          <option value="">Any (default weights)</option>
+          {% for m in materials %}
+          <option value="{{ m }}">{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Power distribution -->
+      <div class="mb-3">
+        <label class="form-label fw-semibold" style="font-size:0.88rem;">Power Distribution</label>
+        <div class="dist-btn-group" id="distBtns">
+          <button class="dist-btn active" data-dist="normal"     onclick="selectDist(this)">Normal</button>
+          <button class="dist-btn"        data-dist="high_minus" onclick="selectDist(this)">High &minus;</button>
+          <button class="dist-btn"        data-dist="high_plus"  onclick="selectDist(this)">High +</button>
+          <button class="dist-btn"        data-dist="random"     onclick="selectDist(this)">Random</button>
+        </div>
+        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.4rem;" id="distHint">
+          Clusters around &minus;2.00D &mdash; typical lab distribution
+        </div>
+      </div>
+
+      <!-- Run button -->
+      <button class="run-btn" id="runBtn" onclick="runSimulation()">
+        <span id="runBtnText">&#x25B6; RUN SIMULATION</span>
+      </button>
+
+      <!-- Preset scenarios -->
+      <div class="res-section-title" style="margin-top:1.5rem;">Quick Presets</div>
+      <div class="preset-grid">
+        <button class="preset-btn" onclick="applyPreset(20, 5, 10, '', 'normal')">
+          <span class="preset-name">&#x1F4E6; Normal Week</span>
+          <span class="preset-sub">20 jobs / 5 days / 10% rush</span>
+        </button>
+        <button class="preset-btn" onclick="applyPreset(30, 1, 50, '', 'normal')">
+          <span class="preset-name">&#x26A1; Rush Day</span>
+          <span class="preset-sub">30 jobs / 1 day / 50% rush</span>
+        </button>
+        <button class="preset-btn" onclick="applyPreset(100, 5, 20, '', 'normal')">
+          <span class="preset-name">&#x1F680; Big Week</span>
+          <span class="preset-sub">100 jobs / 5 days / 20% rush</span>
+        </button>
+        <button class="preset-btn" onclick="applyPreset(200, 3, 30, '', 'high_minus')">
+          <span class="preset-name">&#x1F4A5; STRESS TEST</span>
+          <span class="preset-sub">200 jobs / 3 days / 30% rush</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results panel -->
+  <div class="col-lg-8">
+    <div class="sim-panel">
+
+      <!-- Placeholder (before any run) -->
+      <div id="simPlaceholder">
+        <span class="placeholder-orb">&#x1F52E;</span>
+        <div style="font-size:1.05rem; font-weight:700; color:var(--text-muted);">Configure your scenario and hit RUN</div>
+        <div style="font-size:0.85rem; color:var(--text-muted); margin-top:0.5rem;">
+          See exactly which lenses deplete, in what order, and on which day.
+        </div>
+      </div>
+
+      <!-- Loading animation -->
+      <div id="simLoading">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loadingText">Simulating&hellip;</div>
+        <div class="loading-sub" id="loadingSub">Crunching the numbers&hellip;</div>
+      </div>
+
+      <!-- Results (hidden until run) -->
+      <div id="simResults" style="display:none;">
+
+        <!-- Fulfillment rate -->
+        <div class="fulfillment-ring">
+          <div class="fulfillment-pct" id="fulfillmentPct">0%</div>
+          <div class="fulfillment-label">Fulfillment Rate</div>
+          <div class="sim-progress mt-2" style="max-width:320px; margin:0.5rem auto 0;">
+            <div class="sim-progress-bar" id="fulfillBar"></div>
+          </div>
+        </div>
+
+        <!-- Confetti banner (all-clear) -->
+        <div id="confettiBanner">
+          <div class="cb-title">&#x2705; ALL JOBS CAN BE FULFILLED!</div>
+          <div class="cb-sub">Your inventory can handle this scenario with zero stockouts.</div>
+        </div>
+
+        <!-- Summary cards -->
+        <div class="sim-stat-grid">
+          <div class="sim-stat success">
+            <div class="ss-val count-anim" id="statMatched">0</div>
+            <div class="ss-lbl">Jobs Matched</div>
+          </div>
+          <div class="sim-stat danger" id="statUnmatchedCard">
+            <div class="ss-val count-anim" id="statUnmatched">0</div>
+            <div class="ss-lbl">Unmatched Jobs</div>
+          </div>
+          <div class="sim-stat danger" id="statStockoutCard">
+            <div class="ss-val count-anim" id="statStockouts">0</div>
+            <div class="ss-lbl">Stockout Events</div>
+          </div>
+          <div class="sim-stat warning" id="statLowCard">
+            <div class="ss-val count-anim" id="statCriticalLow">0</div>
+            <div class="ss-lbl">Critically Low</div>
+          </div>
+        </div>
+
+        <!-- Depleted items -->
+        <div id="depletedSection">
+          <div class="res-section-title">&#x1F534; Depleted Items</div>
+          <div id="depletedList"></div>
+        </div>
+
+        <!-- Critically low items -->
+        <div id="criticalSection">
+          <div class="res-section-title">&#x1F7E0; Critically Low After Simulation</div>
+          <div id="criticalList"></div>
+        </div>
+
+        <!-- Stockout timeline -->
+        <div id="stockoutSection">
+          <div class="res-section-title">&#x23F1; Stockout Timeline</div>
+          <ul class="stockout-timeline" id="stockoutTimeline"></ul>
+        </div>
+
+        <!-- Day-by-day summary -->
+        <div class="res-section-title">&#x1F4C5; Day-by-Day Summary</div>
+        <div class="table-responsive">
+          <table class="table table-sm day-table">
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th class="text-success">Matched</th>
+                <th class="text-danger">Unmatched</th>
+                <th>New Stockouts</th>
+                <th>Depleted Items</th>
+              </tr>
+            </thead>
+            <tbody id="dailyTableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Material usage breakdown -->
+        <div class="res-section-title">&#x1F4CA; Material Usage Breakdown</div>
+        <div id="materialUsage"></div>
+
+      </div><!-- /simResults -->
+    </div>
+  </div>
+
+</div><!-- /row -->
+
+<script>
+/* ── State ────────────────────────────────────────────────────────────────── */
+let currentDist = 'normal';
+
+const DIST_HINTS = {
+  normal:     'Clusters around \u22122.00D \u2014 typical lab distribution',
+  high_minus: 'High minus prescriptions \u2014 clusters around \u22125.00D',
+  high_plus:  'High plus prescriptions \u2014 clusters around +3.00D',
+  random:     'Completely random across the full power range'
+};
+
+/* ── Slider sync ─────────────────────────────────────────────────────────── */
+function syncSlider(name, val) {
+  const lbl = document.getElementById('lbl' + name);
+  if (name === 'Rush') {
+    lbl.textContent = val + '%';
+  } else {
+    lbl.textContent = val;
+  }
+}
+
+/* ── Power distribution selector ────────────────────────────────────────── */
+function selectDist(btn) {
+  document.querySelectorAll('.dist-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+  currentDist = btn.dataset.dist;
+  document.getElementById('distHint').textContent = DIST_HINTS[currentDist] || '';
+}
+
+/* ── Preset loader ───────────────────────────────────────────────────────── */
+function applyPreset(jobs, days, rush, material, dist) {
+  var slJobs = document.getElementById('sliderJobs');
+  var slDays = document.getElementById('sliderDays');
+  var slRush = document.getElementById('sliderRush');
+
+  slJobs.value = jobs; syncSlider('Jobs', jobs);
+  slDays.value = days; syncSlider('Days', days);
+  slRush.value = rush; syncSlider('Rush', rush);
+
+  var selMat = document.getElementById('selMaterial');
+  selMat.value = material;
+
+  // Select dist button
+  var btn = document.querySelector('.dist-btn[data-dist="' + dist + '"]');
+  if (btn) selectDist(btn);
+
+  runSimulation();
+}
+
+/* ── Main simulation runner ──────────────────────────────────────────────── */
+function runSimulation() {
+  var numJobs = parseInt(document.getElementById('sliderJobs').value);
+  var days    = parseInt(document.getElementById('sliderDays').value);
+  var rush    = parseInt(document.getElementById('sliderRush').value) / 100;
+  var mat     = document.getElementById('selMaterial').value;
+
+  // Show loading state
+  document.getElementById('simPlaceholder').style.display = 'none';
+  document.getElementById('simResults').style.display = 'none';
+  document.getElementById('simLoading').style.display = 'block';
+  document.getElementById('loadingText').textContent = 'Simulating ' + numJobs + ' jobs across ' + days + ' day' + (days > 1 ? 's' : '') + '\u2026';
+  document.getElementById('loadingSub').textContent = 'Crunching the numbers\u2026';
+
+  var runBtn = document.getElementById('runBtn');
+  runBtn.classList.add('loading');
+  document.getElementById('runBtnText').textContent = '\u23F3 Running\u2026';
+
+  var payload = {
+    scenario: {
+      num_jobs: numJobs,
+      days: days,
+      rush_pct: rush,
+      material_bias: mat || null,
+      power_distribution: currentDist
+    }
+  };
+
+  fetch('/api/what-if/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    document.getElementById('simLoading').style.display = 'none';
+    runBtn.classList.remove('loading');
+    document.getElementById('runBtnText').textContent = '\u25B6 RUN SIMULATION';
+    if (data.error) {
+      alert('Simulation error: ' + data.error);
+      document.getElementById('simPlaceholder').style.display = 'block';
+      return;
+    }
+    renderResults(data);
+  })
+  .catch(function(err) {
+    document.getElementById('simLoading').style.display = 'none';
+    document.getElementById('simPlaceholder').style.display = 'block';
+    runBtn.classList.remove('loading');
+    document.getElementById('runBtnText').textContent = '\u25B6 RUN SIMULATION';
+    console.error(err);
+  });
+}
+
+/* ── Render results ──────────────────────────────────────────────────────── */
+function renderResults(data) {
+  var s = data.summary;
+  var rate = s.fulfillment_rate;
+
+  // Fulfillment rate with count-up
+  var pctEl = document.getElementById('fulfillmentPct');
+  pctEl.className = 'fulfillment-pct ' + rateClass(rate);
+  animateCountUp(pctEl, 0, rate, '%', 800);
+
+  // Progress bar
+  var bar = document.getElementById('fulfillBar');
+  bar.style.width = '0%';
+  bar.className = 'sim-progress-bar ' + barClass(rate);
+  setTimeout(function() { bar.style.width = rate + '%'; }, 50);
+
+  // Confetti banner
+  var confetti = document.getElementById('confettiBanner');
+  if (s.stockout_count === 0 && s.unmatched_jobs === 0) {
+    confetti.style.display = 'block';
+    launchConfetti();
+  } else {
+    confetti.style.display = 'none';
+  }
+
+  // Summary stat cards
+  animateCountUp(document.getElementById('statMatched'),      0, s.matched_jobs,        '', 600);
+  animateCountUp(document.getElementById('statUnmatched'),    0, s.unmatched_jobs,       '', 600);
+  animateCountUp(document.getElementById('statStockouts'),    0, s.stockout_count,       '', 600);
+  animateCountUp(document.getElementById('statCriticalLow'),  0, s.critically_low_count, '', 600);
+
+  // Color-code stat cards
+  styleStatCard('statUnmatchedCard',  s.unmatched_jobs    === 0 ? 'success' : 'danger');
+  styleStatCard('statStockoutCard',   s.stockout_count    === 0 ? 'success' : 'danger');
+  styleStatCard('statLowCard',        s.critically_low_count === 0 ? 'success' : 'warning');
+
+  // Depleted items
+  var depList = document.getElementById('depletedList');
+  var depSec  = document.getElementById('depletedSection');
+  depList.innerHTML = '';
+  if (data.depleted_items && data.depleted_items.length > 0) {
+    depSec.style.display = 'block';
+    data.depleted_items.forEach(function(item, i) {
+      var div = document.createElement('div');
+      div.className = 'depleted-item';
+      div.style.animationDelay = (i * 0.06) + 's';
+      div.innerHTML = '<div><div class="di-name">' + escHtml(item.material) + '</div>' +
+                      '<div class="di-drawer">' + escHtml(item.drawer || '\u2014') + '</div></div>' +
+                      '<div class="di-was">was ' + item.was + ' units</div>';
+      depList.appendChild(div);
+    });
+  } else {
+    depSec.style.display = 'none';
+  }
+
+  // Critically low
+  var critList = document.getElementById('criticalList');
+  var critSec  = document.getElementById('criticalSection');
+  critList.innerHTML = '';
+  if (data.critically_low && data.critically_low.length > 0) {
+    critSec.style.display = 'block';
+    data.critically_low.forEach(function(item, i) {
+      var div = document.createElement('div');
+      div.className = 'critical-item';
+      div.style.animationDelay = (i * 0.05) + 's';
+      div.innerHTML = '<div><div class="ci-name">' + escHtml(item.material) + '</div>' +
+                      '<div class="ci-drawer">' + escHtml(item.drawer || '\u2014') + '</div></div>' +
+                      '<div class="ci-qty">' + item.remaining + ' left</div>';
+      critList.appendChild(div);
+    });
+  } else {
+    critSec.style.display = 'none';
+  }
+
+  // Stockout timeline
+  var timeline = document.getElementById('stockoutTimeline');
+  var soSec    = document.getElementById('stockoutSection');
+  timeline.innerHTML = '';
+  if (data.stockout_events && data.stockout_events.length > 0) {
+    soSec.style.display = 'block';
+    data.stockout_events.forEach(function(ev) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="so-day">Day ' + ev.day + '</span>' +
+                     '<span><span class="so-material">' + escHtml(ev.material) + '</span><br>' +
+                     '<span class="so-drawer">' + escHtml(ev.drawer || '\u2014') + '</span></span>' +
+                     '<span class="so-job">job #' + ev.jobs_processed + '</span>';
+      timeline.appendChild(li);
+    });
+  } else {
+    soSec.style.display = 'none';
+  }
+
+  // Day-by-day summary
+  var tbody = document.getElementById('dailyTableBody');
+  tbody.innerHTML = '';
+  (data.daily_summaries || []).forEach(function(day) {
+    var tr = document.createElement('tr');
+    if (day.new_stockouts > 0) tr.classList.add('table-danger');
+    else if (day.jobs_unmatched > 0) tr.classList.add('table-warning');
+    tr.innerHTML = '<td><span class="day-badge">Day ' + day.day + '</span></td>' +
+                   '<td class="text-success fw-bold">' + day.jobs_matched + '</td>' +
+                   '<td class="' + (day.jobs_unmatched > 0 ? 'text-danger fw-bold' : 'text-muted') + '">' + day.jobs_unmatched + '</td>' +
+                   '<td>' + (day.new_stockouts > 0 ? '<span class="badge bg-danger">' + day.new_stockouts + '</span>' : '<span class="text-muted">0</span>') + '</td>' +
+                   '<td style="font-size:0.75rem; color:var(--text-muted);">' + (day.stockout_items || []).join(', ') + '</td>';
+    tbody.appendChild(tr);
+  });
+
+  // Material usage breakdown
+  var matDiv = document.getElementById('materialUsage');
+  matDiv.innerHTML = '';
+  var usage = data.material_usage || {};
+  var maxVal = Math.max.apply(null, Object.values(usage).concat([1]));
+  var colors = ['#7c3aed','#0d6efd','#10b981','#f59e0b','#ef4444','#8b5cf6'];
+  Object.keys(usage).sort(function(a,b) { return usage[b] - usage[a]; }).forEach(function(mat, i) {
+    var pct = Math.round((usage[mat] / maxVal) * 100);
+    var row = document.createElement('div');
+    row.className = 'mat-bar-row';
+    row.innerHTML = '<div class="mat-bar-label"><span>' + escHtml(mat) + '</span><span style="font-weight:700;">' + usage[mat] + ' uses</span></div>' +
+                    '<div class="mat-bar-track"><div class="mat-bar-fill" style="background:' + colors[i % colors.length] + '" data-width="' + pct + '"></div></div>';
+    matDiv.appendChild(row);
+  });
+  // Animate bars
+  setTimeout(function() {
+    matDiv.querySelectorAll('.mat-bar-fill').forEach(function(el) {
+      el.style.width = el.dataset.width + '%';
+    });
+  }, 80);
+
+  // Show results
+  document.getElementById('simResults').style.display = 'block';
+}
+
+/* ── Helpers ─────────────────────────────────────────────────────────────── */
+function rateClass(rate) {
+  if (rate === 100) return 'rate-perfect';
+  if (rate >= 90)   return 'rate-good';
+  if (rate >= 75)   return 'rate-warning';
+  return 'rate-danger';
+}
+
+function barClass(rate) {
+  if (rate === 100) return 'sim-progress-bar bar-perfect';
+  if (rate >= 90)   return 'sim-progress-bar bar-good';
+  if (rate >= 75)   return 'sim-progress-bar bar-warning';
+  return 'sim-progress-bar bar-danger';
+}
+
+function styleStatCard(id, cls) {
+  var el = document.getElementById(id);
+  el.className = 'sim-stat ' + cls;
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function animateCountUp(el, from, to, suffix, duration) {
+  var start = null;
+  var isFloat = (String(to).indexOf('.') !== -1);
+  function step(ts) {
+    if (!start) start = ts;
+    var progress = Math.min((ts - start) / duration, 1);
+    var eased = 1 - Math.pow(1 - progress, 3);
+    var current = from + (to - from) * eased;
+    el.textContent = (isFloat ? current.toFixed(1) : Math.round(current)) + suffix;
+    if (progress < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+/* ── Confetti burst ───────────────────────────────────────────────────────── */
+function launchConfetti() {
+  var container = document.body;
+  var colors = ['#10b981','#34d399','#6ee7b7','#a7f3d0','#ffd700','#a855f7','#60a5fa'];
+  for (var i = 0; i < 60; i++) {
+    (function(idx) {
+      setTimeout(function() {
+        var el = document.createElement('div');
+        var size = Math.random() * 8 + 5;
+        Object.assign(el.style, {
+          position: 'fixed',
+          left: Math.random() * 100 + 'vw',
+          top: '-10px',
+          width: size + 'px',
+          height: size + 'px',
+          borderRadius: Math.random() > 0.5 ? '50%' : '2px',
+          background: colors[Math.floor(Math.random() * colors.length)],
+          zIndex: '99999',
+          pointerEvents: 'none',
+          opacity: '0.9',
+          animation: 'confettiFall ' + (Math.random() * 1.5 + 1.5) + 's ease-in forwards',
+          transform: 'rotate(' + (Math.random() * 360) + 'deg)'
+        });
+        container.appendChild(el);
+        setTimeout(function() { el.remove(); }, 3200);
+      }, idx * 35);
+    })(i);
+  }
+}
+
+// Confetti fall keyframe
+(function() {
+  var style = document.createElement('style');
+  style.textContent = '@keyframes confettiFall { to { top: 110vh; opacity: 0; transform: rotate(720deg) translateX(' + (Math.random() > 0.5 ? '' : '-') + '80px); } }';
+  document.head.appendChild(style);
+})();
+</script>
+{% endblock %}

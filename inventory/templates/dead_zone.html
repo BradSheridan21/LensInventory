@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% block title %}The Dead Zone{% endblock %}
+
+{% block content %}
+<style>
+  .dead-zone-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  /* Spooky atmosphere */
+  .dz-header {
+    text-align: center;
+    padding: 40px 20px 30px;
+    position: relative;
+  }
+  .dz-title {
+    font-size: 3rem;
+    font-weight: 900;
+    color: #9ca3af;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    text-shadow: 0 0 40px rgba(156,163,175,0.3);
+    font-family: Georgia, serif;
+  }
+  .dz-subtitle {
+    color: #4b5563;
+    font-size: 0.85rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: 8px;
+  }
+
+  /* Mist effect */
+  .mist-layer {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: 200px;
+    background: linear-gradient(transparent, rgba(10,10,20,0.6));
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* Stats bar */
+  .dz-stats {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    margin-bottom: 40px;
+    flex-wrap: wrap;
+  }
+  .dz-stat {
+    background: rgba(30,30,40,0.8);
+    border: 1px solid #374151;
+    border-radius: 8px;
+    padding: 12px 24px;
+    text-align: center;
+  }
+  .dz-stat-value { font-size: 2rem; font-weight: 900; color: #9ca3af; font-family: Georgia, serif; }
+  .dz-stat-label { font-size: 0.65rem; letter-spacing: 2px; color: #4b5563; text-transform: uppercase; }
+
+  /* Graveyard grid */
+  .graveyard {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 20px;
+    padding: 20px 0 80px;
+  }
+
+  /* Tombstone */
+  .tombstone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    transition: transform 0.3s;
+    position: relative;
+  }
+  .tombstone:hover { transform: translateY(-4px); }
+  .tombstone:hover .stone-body { border-color: #6b7280; box-shadow: 0 8px 30px rgba(0,0,0,0.5); }
+
+  .stone-body {
+    width: 130px;
+    background: linear-gradient(160deg, #1f2937, #111827);
+    border: 2px solid #374151;
+    border-radius: 50% 50% 4px 4px / 30% 30% 4px 4px;
+    padding: 20px 14px 16px;
+    text-align: center;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+    transition: all 0.3s;
+    position: relative;
+    min-height: 160px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Crack effect on tombstone */
+  .stone-body::before {
+    content: '';
+    position: absolute;
+    top: 20%;
+    left: 40%;
+    width: 1px;
+    height: 30%;
+    background: rgba(255,255,255,0.05);
+    transform: rotate(8deg);
+  }
+
+  .stone-rip {
+    font-size: 0.6rem;
+    letter-spacing: 3px;
+    color: #4b5563;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .stone-material {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #9ca3af;
+    font-family: Georgia, serif;
+    margin-bottom: 4px;
+    line-height: 1.3;
+  }
+  .stone-power {
+    font-size: 0.65rem;
+    color: #4b5563;
+    font-family: monospace;
+    margin-bottom: 6px;
+  }
+  .stone-drawer {
+    font-size: 0.7rem;
+    color: #374151;
+    letter-spacing: 1px;
+  }
+  .stone-date {
+    font-size: 0.6rem;
+    color: #374151;
+    margin-top: 8px;
+    font-style: italic;
+  }
+
+  /* Skull icon */
+  .stone-skull {
+    font-size: 1.2rem;
+    margin-bottom: 8px;
+    opacity: 0.4;
+  }
+
+  /* Material-colored top trim */
+  .stone-trim {
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    margin-bottom: 10px;
+    opacity: 0.5;
+  }
+
+  /* Ground base */
+  .tombstone-base {
+    width: 150px;
+    height: 12px;
+    background: linear-gradient(180deg, #1f2937, #111827);
+    border: 1px solid #374151;
+    border-radius: 0 0 6px 6px;
+    margin-top: -2px;
+  }
+
+  /* Grass line */
+  .tombstone-grass {
+    width: 170px;
+    height: 6px;
+    background: linear-gradient(180deg, #1a2e1a, #0f1f0f);
+    border-top: 1px solid #1e3a1e;
+    border-radius: 0 0 4px 4px;
+  }
+
+  /* Urgency badges */
+  .tombstone.urgent .stone-body {
+    border-color: #7f1d1d;
+    box-shadow: 0 0 20px rgba(127,29,29,0.3);
+  }
+  .tombstone.urgent .stone-skull { opacity: 0.7; animation: float-skull 3s ease-in-out infinite; }
+  @keyframes float-skull {
+    0%,100%{transform:translateY(0);} 50%{transform:translateY(-3px);}
+  }
+
+  /* Action button */
+  .stone-action {
+    position: absolute;
+    bottom: -10px;
+    background: #1d4ed8;
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    padding: 3px 10px;
+    font-size: 0.65rem;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+  .tombstone:hover .stone-action { opacity: 1; }
+
+  /* Empty state */
+  .empty-graveyard {
+    text-align: center;
+    padding: 80px 20px;
+    color: #4b5563;
+  }
+  .empty-graveyard .empty-icon { font-size: 4rem; margin-bottom: 16px; opacity: 0.3; }
+
+  /* Filters */
+  .dz-filters {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  .dz-filter-btn {
+    background: rgba(30,30,40,0.8);
+    border: 1px solid #374151;
+    color: #6b7280;
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .dz-filter-btn:hover, .dz-filter-btn.active {
+    border-color: #6b7280;
+    color: #9ca3af;
+    background: rgba(55,65,81,0.3);
+  }
+
+  @keyframes spin { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+</style>
+
+<div class="mist-layer"></div>
+
+<div class="dead-zone-container">
+  <div class="dz-header">
+    <div class="dz-title">&#x2620; THE DEAD ZONE</div>
+    <div class="dz-subtitle">Depleted lens inventory &mdash; awaiting resurrection</div>
+  </div>
+
+  <div class="dz-stats">
+    <div class="dz-stat">
+      <div class="dz-stat-value" id="dz-total">—</div>
+      <div class="dz-stat-label">Fallen SKUs</div>
+    </div>
+    <div class="dz-stat">
+      <div class="dz-stat-value" id="dz-materials" style="color:#7c3aed;">—</div>
+      <div class="dz-stat-label">Materials Affected</div>
+    </div>
+    <div class="dz-stat">
+      <div class="dz-stat-value" id="dz-recent" style="color:#dc2626;">—</div>
+      <div class="dz-stat-label">Fell This Week</div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="dz-filters">
+    <button class="dz-filter-btn active" onclick="filterBy('all', this)">All Materials</button>
+    <button class="dz-filter-btn" onclick="filterBy('CR-39', this)">CR-39</button>
+    <button class="dz-filter-btn" onclick="filterBy('Polycarbonate', this)">Polycarbonate</button>
+    <button class="dz-filter-btn" onclick="filterBy('Trivex', this)">Trivex</button>
+    <button class="dz-filter-btn" onclick="filterBy('Hi-Index', this)">Hi-Index</button>
+  </div>
+
+  <!-- Graveyard -->
+  <div class="graveyard" id="graveyard">
+    <div style="grid-column:1/-1;text-align:center;padding:40px;color:#4b5563;">
+      <div style="font-size:1.5rem;animation:spin 1s linear infinite;display:inline-block;">&#x21BB;</div>
+      <div style="margin-top:8px;">Surveying the dead zone...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const MATERIAL_COLORS = {
+  'CR-39': '#00d4ff',
+  'Polycarbonate': '#00ff9d',
+  'Trivex': '#fbbf24',
+  'Hi-Index 1.60': '#ff6b35',
+  'Hi-Index 1.67': '#ff4757',
+  'Hi-Index 1.74': '#7c3aed',
+};
+
+function getMaterialColor(mat) {
+  for (const [key, color] of Object.entries(MATERIAL_COLORS)) {
+    if ((mat || '').includes(key)) return color;
+  }
+  return '#6b7280';
+}
+
+let allDead = [];
+let currentFilter = 'all';
+
+function filterBy(material, btn) {
+  currentFilter = material;
+  document.querySelectorAll('.dz-filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderGraveyard();
+}
+
+function renderGraveyard() {
+  const filtered = currentFilter === 'all'
+    ? allDead
+    : allDead.filter(l => (l.material || '').includes(currentFilter));
+
+  const graveyard = document.getElementById('graveyard');
+
+  if (filtered.length === 0) {
+    graveyard.innerHTML = `
+      <div class="empty-graveyard" style="grid-column:1/-1;">
+        <div class="empty-icon">&#x1F319;</div>
+        <div style="font-size:1.1rem;font-family:Georgia,serif;color:#6b7280;">The graveyard is empty.</div>
+        <div style="font-size:0.85rem;margin-top:8px;color:#374151;">
+          ${currentFilter !== 'all' ? `No depleted ${currentFilter} lenses found.` : 'All lenses are alive and stocked. Remarkable.'}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  graveyard.innerHTML = filtered.map(lens => {
+    const color = getMaterialColor(lens.material);
+    const isRecent = lens.last_updated && (Date.now() - new Date(lens.last_updated).getTime()) < 7 * 24 * 3600 * 1000;
+
+    return `
+      <div class="tombstone ${isRecent ? 'urgent' : ''}" onclick="window.open('/history/${lens.id}', '_blank')" title="View history for ${lens.material}">
+        <div class="stone-body">
+          <div class="stone-trim" style="background:${color};"></div>
+          <div class="stone-skull">&#x2620;</div>
+          <div class="stone-rip">R.I.P.</div>
+          <div class="stone-material">${lens.material || 'Unknown'}</div>
+          <div class="stone-power">${lens.power_min || '?'} / ${lens.power_max || '?'}</div>
+          <div class="stone-drawer">&#x1F4C2; ${lens.drawer_location || 'No drawer'}</div>
+          <div class="stone-date">
+            ${lens.last_updated ? 'Fell ' + new Date(lens.last_updated).toLocaleDateString() : 'Date unknown'}
+          </div>
+          <button class="stone-action" onclick="event.stopPropagation(); window.open('/edit/${lens.id}','_blank')">
+            &#x2B06; Restock
+          </button>
+        </div>
+        <div class="tombstone-base"></div>
+        <div class="tombstone-grass"></div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Load data
+fetch('/api/lenses')
+  .then(r => r.json())
+  .then(data => {
+    const lenses = Array.isArray(data) ? data : (data.lenses || []);
+    allDead = lenses.filter(l => l.quantity === 0);
+
+    // Sort: most recently depleted first
+    allDead.sort((a, b) => {
+      const da = a.last_updated ? new Date(a.last_updated) : new Date(0);
+      const db = b.last_updated ? new Date(b.last_updated) : new Date(0);
+      return db - da;
+    });
+
+    // Stats
+    document.getElementById('dz-total').textContent = allDead.length;
+    const materials = new Set(allDead.map(l => l.material));
+    document.getElementById('dz-materials').textContent = materials.size;
+    const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+    const recentCount = allDead.filter(l => l.last_updated && new Date(l.last_updated) > weekAgo).length;
+    document.getElementById('dz-recent').textContent = recentCount;
+
+    renderGraveyard();
+  })
+  .catch(e => {
+    document.getElementById('graveyard').innerHTML = `
+      <div style="grid-column:1/-1;text-align:center;padding:40px;color:#dc2626;">
+        Error loading data: ${e.message}
+      </div>
+    `;
+  });
+</script>
+{% endblock %}

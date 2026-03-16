@@ -1,0 +1,656 @@
+{% extends 'base.html' %}
+{% block title %}3D Cabinet{% endblock %}
+
+{% block content %}
+{# Pull the 3D view flush to the edges by cancelling the container padding #}
+<div style="margin: -1.5rem -1.5rem 0; position: relative; height: calc(100vh - 90px); overflow: hidden; background: #0a0a0f;">
+
+    <!-- Three.js canvas fills the entire area -->
+    <canvas id="cabinet3d" style="width:100%;height:100%;display:block;outline:none;"></canvas>
+
+    <!-- ── UI Overlay (pointer-events:none wrapper, children opt-in) ─────── -->
+    <div id="cabinetUI" style="position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;">
+
+        <!-- Header -->
+        <div style="position:absolute;top:16px;left:16px;pointer-events:all;">
+            <h5 style="color:white;text-shadow:0 0 12px rgba(0,255,136,0.6);margin:0;letter-spacing:1px;font-weight:700;">
+                &#x1F5C4;&#xFE0F; 3D CABINET VIEW
+            </h5>
+            <div style="color:#666;font-size:0.72rem;margin-top:3px;letter-spacing:1px;">
+                Drag to rotate &nbsp;·&nbsp; Scroll to zoom &nbsp;·&nbsp; Right-drag to pan
+            </div>
+        </div>
+
+        <!-- Back link -->
+        <div style="position:absolute;top:16px;left:50%;transform:translateX(-50%);pointer-events:all;">
+            <a href="/" style="color:#888;text-decoration:none;font-size:0.8rem;
+                               background:rgba(0,0,0,0.5);border:1px solid #333;border-radius:20px;
+                               padding:5px 14px;display:inline-flex;align-items:center;gap:6px;">
+                &#x2190; Back to Lab
+            </a>
+        </div>
+
+        <!-- Controls – top right -->
+        <div style="position:absolute;top:16px;right:16px;display:flex;flex-direction:column;gap:8px;pointer-events:all;">
+            <button id="btn3dWireframe"  class="btn btn-sm btn-outline-light"   onclick="toggle3dWireframe()">&#x25A1; Wireframe</button>
+            <button id="btn3dExplode"    class="btn btn-sm btn-outline-warning" onclick="toggle3dExplode()">&#x1F4A5; Explode</button>
+            <button id="btn3dReset"      class="btn btn-sm btn-outline-info"    onclick="resetCamera()">&#x21BA; Reset</button>
+            <button id="btn3dScreensaver"class="btn btn-sm btn-outline-success" onclick="toggleScreensaver()">&#x2605; Screensaver</button>
+        </div>
+
+        <!-- Legend – bottom left -->
+        <div style="position:absolute;bottom:20px;left:16px;background:rgba(0,0,0,0.75);
+                    padding:12px 14px;border-radius:10px;border:1px solid #222;pointer-events:all;">
+            <div style="font-size:0.68rem;color:#666;margin-bottom:6px;letter-spacing:2px;text-transform:uppercase;">Stock Status</div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+                <div style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#ccc;">
+                    <div style="width:12px;height:12px;background:#00ff88;border-radius:2px;flex-shrink:0;"></div> Healthy
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#ccc;">
+                    <div style="width:12px;height:12px;background:#ffaa00;border-radius:2px;flex-shrink:0;"></div> Low Stock
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#ccc;">
+                    <div style="width:12px;height:12px;background:#ff3333;border-radius:2px;flex-shrink:0;"></div> Critical / Empty
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#ccc;">
+                    <div style="width:12px;height:12px;background:#2a2a3e;border:1px solid #444;border-radius:2px;flex-shrink:0;"></div> Empty Slot
+                </div>
+            </div>
+            <div id="cabinetStats" style="margin-top:10px;font-size:0.75rem;color:#888;border-top:1px solid #222;padding-top:8px;"></div>
+        </div>
+
+        <!-- Filter bar – bottom centre -->
+        <div style="position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
+                    display:flex;gap:8px;align-items:center;pointer-events:all;">
+            <button class="btn btn-sm btn-dark filter-btn active" data-filter="all"      onclick="setFilter3d('all')">All</button>
+            <button class="btn btn-sm btn-dark filter-btn"        data-filter="low"      onclick="setFilter3d('low')">Low Stock</button>
+            <button class="btn btn-sm btn-dark filter-btn"        data-filter="critical" onclick="setFilter3d('critical')">Critical</button>
+            <input  type="text" id="drawerSearch" class="form-control form-control-sm"
+                    style="width:130px;background:#111;border-color:#444;color:white;border-radius:6px;"
+                    placeholder="Search drawer…" oninput="searchDrawer3d(this.value)">
+        </div>
+
+        <!-- Drawer info panel – slides in from right -->
+        <div id="drawerInfoPanel"
+             style="position:absolute;top:0;right:0;height:100%;width:290px;
+                    background:rgba(8,8,18,0.97);padding:24px 20px 20px;
+                    border-left:1px solid #222;overflow-y:auto;
+                    transform:translateX(100%);transition:transform 0.3s ease;pointer-events:all;">
+            <button onclick="closeDrawerPanel()"
+                    style="position:absolute;top:14px;right:14px;background:none;border:none;
+                           color:#666;font-size:1.4rem;cursor:pointer;line-height:1;">&#x00D7;</button>
+            <div id="drawerInfoContent"></div>
+        </div>
+
+        <!-- Loading overlay -->
+        <div id="cabinet3dLoading"
+             style="position:absolute;inset:0;background:#0a0a0f;display:flex;
+                    align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:10;">
+            <div class="spinner-border text-success" style="width:2.5rem;height:2.5rem;"></div>
+            <div style="color:#00ff88;font-size:0.85rem;letter-spacing:3px;">LOADING 3D CABINET…</div>
+        </div>
+
+        <!-- Error overlay (hidden by default) -->
+        <div id="cabinet3dError"
+             style="position:absolute;inset:0;background:#0a0a0f;display:none;
+                    align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:10;">
+            <div style="color:#ff3333;font-size:1.1rem;">&#x26A0; Could not load cabinet data</div>
+            <div id="cabinet3dErrorMsg" style="color:#888;font-size:0.8rem;"></div>
+            <button class="btn btn-sm btn-outline-danger" onclick="init3D()">Retry</button>
+        </div>
+
+    </div><!-- /cabinetUI -->
+</div><!-- /wrapper -->
+{% endblock %}
+
+{% block scripts %}
+{# Three.js r128 from CDN #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+//  3D CABINET VISUALIZATION
+// ═══════════════════════════════════════════════════════════════════════════════
+
+'use strict';
+
+// ── State ─────────────────────────────────────────────────────────────────────
+var scene, camera, renderer, controls;
+var drawerMeshes   = [];   // [{mesh, lens, row, col, key}]
+var inventoryData  = [];
+var wireframeMode  = false;
+var explodeMode    = false;
+var screensaverMode= false;
+var raycaster, mouse;
+var hoveredMesh    = null;
+var selectedMesh   = null;
+var currentFilter  = 'all';
+
+// ── Geometry constants ────────────────────────────────────────────────────────
+var DRAWER_W     = 1.4;
+var DRAWER_H     = 0.65;
+var DRAWER_D     = 0.9;
+var GAP_H        = 0.18;   // horizontal gap between drawers
+var GAP_V        = 0.12;   // vertical gap
+var EXPLODE_DIST = 3.2;
+
+// ── Colour helpers ────────────────────────────────────────────────────────────
+function getDrawerColor(lens) {
+    if (lens.quantity === 0)                              return new THREE.Color(0xff3333);
+    if (lens.quantity <= lens.reorder_point)              return new THREE.Color(0xffaa00);
+    return new THREE.Color(0x00ff88);
+}
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+function init3D() {
+    var canvas = document.getElementById('cabinet3d');
+
+    // Scene
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0a0f);
+    scene.fog = new THREE.FogExp2(0x0a0a0f, 0.035);
+
+    // Camera
+    var w = canvas.clientWidth  || canvas.offsetWidth  || 800;
+    var h = canvas.clientHeight || canvas.offsetHeight || 600;
+    camera = new THREE.PerspectiveCamera(55, w / h, 0.1, 120);
+    camera.position.set(9, 7, 14);
+    camera.lookAt(0, 0, 0);
+
+    // Renderer
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+    renderer.setSize(w, h, false);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    // Orbit controls
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping    = true;
+    controls.dampingFactor    = 0.06;
+    controls.autoRotate       = false;
+    controls.autoRotateSpeed  = 0.6;
+    controls.minDistance      = 3;
+    controls.maxDistance      = 35;
+    controls.enablePan        = true;
+
+    // ── Lighting ──────────────────────────────────────────────────────────────
+    var ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    scene.add(ambient);
+
+    var sun = new THREE.DirectionalLight(0xffffff, 0.85);
+    sun.position.set(12, 18, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 0.5;
+    sun.shadow.camera.far  = 60;
+    scene.add(sun);
+
+    var fill = new THREE.DirectionalLight(0x4488ff, 0.2);
+    fill.position.set(-10, -4, -8);
+    scene.add(fill);
+
+    var pGreen = new THREE.PointLight(0x00ff88, 0.4, 25);
+    pGreen.position.set(-6, 6, 6);
+    scene.add(pGreen);
+
+    var pBlue = new THREE.PointLight(0x3399ff, 0.25, 25);
+    pBlue.position.set(6, -4, -6);
+    scene.add(pBlue);
+
+    // ── Raycaster ─────────────────────────────────────────────────────────────
+    raycaster = new THREE.Raycaster();
+    mouse = new THREE.Vector2(-9999, -9999);
+
+    // ── Events ────────────────────────────────────────────────────────────────
+    window.addEventListener('resize', onResize3D);
+    renderer.domElement.addEventListener('mousemove', onMouseMove3D);
+    renderer.domElement.addEventListener('click',     onMouseClick3D);
+    renderer.domElement.addEventListener('dblclick',  onDblClick3D);
+
+    // ── Load data and build ───────────────────────────────────────────────────
+    loadInventoryAndBuild();
+}
+
+function loadInventoryAndBuild() {
+    fetch('/api/lenses')
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .then(function (data) {
+            inventoryData = data;
+            buildCabinet(data);
+            updateCabinetStats();
+            document.getElementById('cabinet3dLoading').style.display = 'none';
+            animate3D();
+        })
+        .catch(function (err) {
+            console.error('3D cabinet load error:', err);
+            document.getElementById('cabinet3dLoading').style.display    = 'none';
+            document.getElementById('cabinet3dErrorMsg').textContent = String(err);
+            document.getElementById('cabinet3dError').style.display  = 'flex';
+        });
+}
+
+// ── Cabinet builder ───────────────────────────────────────────────────────────
+function buildCabinet(lenses) {
+    // Remove old meshes
+    drawerMeshes.forEach(function (d) { scene.remove(d.mesh); });
+    drawerMeshes = [];
+
+    // Remove old back panels
+    scene.children
+        .filter(function (o) { return o.userData && o.userData.isBackPanel; })
+        .forEach(function (o) { scene.remove(o); });
+
+    if (!lenses || lenses.length === 0) return;
+
+    // Map drawer_location -> lens (first lens wins if duplicate)
+    var drawerMap = {};
+    lenses.forEach(function (lens) {
+        var loc = (lens.drawer_location || 'A1').toUpperCase().trim();
+        var rowChar = loc.charAt(0);
+        var colNum  = parseInt(loc.substring(1), 10);
+        if (isNaN(colNum)) colNum = 1;
+        var row = rowChar.charCodeAt(0) - 65;   // A=0, B=1 …
+        var col = colNum - 1;                    // 1-based -> 0-based
+        var key = row + '_' + col;
+        if (!drawerMap[key]) {
+            drawerMap[key] = { lens: lens, row: row, col: col, key: key };
+        }
+    });
+
+    var entries = Object.values(drawerMap);
+    if (entries.length === 0) return;
+
+    var maxRow = Math.max.apply(null, entries.map(function (e) { return e.row; }));
+    var maxCol = Math.max.apply(null, entries.map(function (e) { return e.col; }));
+
+    // Cabinet back panel
+    var cabW = (maxCol + 1) * (DRAWER_W + GAP_H) + GAP_H;
+    var cabH = (maxRow + 1) * (DRAWER_H + GAP_V) + GAP_V;
+
+    var backGeo = new THREE.BoxGeometry(cabW + 0.3, cabH + 0.3, 0.12);
+    var backMat = new THREE.MeshLambertMaterial({ color: 0x12122a });
+    var backPanel = new THREE.Mesh(backGeo, backMat);
+    backPanel.userData.isBackPanel = true;
+    // Position is centred at origin in X/Y; shift in Z to sit behind drawers
+    backPanel.position.set(0, 0, -(DRAWER_D / 2) - 0.12);
+    scene.add(backPanel);
+
+    // Shelf separators (thin horizontal bars)
+    for (var r = 0; r <= maxRow + 1; r++) {
+        var shelfY = -r * (DRAWER_H + GAP_V) + (DRAWER_H / 2) + (GAP_V / 2);
+        var shelfGeo = new THREE.BoxGeometry(cabW + 0.3, 0.06, DRAWER_D + 0.1);
+        var shelfMat = new THREE.MeshLambertMaterial({ color: 0x1a1a35 });
+        var shelf = new THREE.Mesh(shelfGeo, shelfMat);
+        shelf.userData.isBackPanel = true;
+        shelf.position.set(0, shelfY - (cabH / 2), 0);
+        scene.add(shelf);
+    }
+
+    // Centre offset so the whole cabinet is centred on the origin
+    var centerX = (maxCol / 2) * (DRAWER_W + GAP_H);
+    var centerY = -(maxRow / 2) * (DRAWER_H + GAP_V);
+
+    entries.forEach(function (entry) {
+        var lens = entry.lens;
+        var row  = entry.row;
+        var col  = entry.col;
+
+        var x = col * (DRAWER_W + GAP_H) - centerX;
+        var y = -row * (DRAWER_H + GAP_V) + centerY;
+        var z = 0;
+
+        var geo   = new THREE.BoxGeometry(DRAWER_W, DRAWER_H, DRAWER_D);
+        var color = getDrawerColor(lens);
+
+        var mat = new THREE.MeshPhongMaterial({
+            color:     color,
+            emissive:  color.clone().multiplyScalar(0.08),
+            shininess: 90,
+            transparent: true,
+            opacity:   0.92
+        });
+
+        var mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow    = true;
+        mesh.receiveShadow = true;
+
+        // Store data on the mesh
+        mesh.userData.lens    = lens;
+        mesh.userData.basePos = { x: x, y: y, z: z };
+        mesh.userData.color   = color.getHex();
+
+        // Subtle edge lines
+        var edgeGeo = new THREE.EdgesGeometry(geo);
+        var edgeMat = new THREE.LineBasicMaterial({
+            color: 0x334455, transparent: true, opacity: 0.45
+        });
+        var edges = new THREE.LineSegments(edgeGeo, edgeMat);
+        mesh.add(edges);
+        mesh.userData.edgeLines = edges;
+
+        // Handle label (small drawer face "pull")
+        var handleGeo = new THREE.BoxGeometry(DRAWER_W * 0.35, DRAWER_H * 0.08, 0.06);
+        var handleMat = new THREE.MeshPhongMaterial({ color: 0x888899, shininess: 120 });
+        var handle = new THREE.Mesh(handleGeo, handleMat);
+        handle.position.set(0, 0, DRAWER_D / 2 + 0.04);
+        mesh.add(handle);
+
+        scene.add(mesh);
+        drawerMeshes.push({ mesh: mesh, lens: lens, row: row, col: col, key: entry.key });
+    });
+}
+
+// ── Animation loop ────────────────────────────────────────────────────────────
+function animate3D() {
+    requestAnimationFrame(animate3D);
+    controls.update();
+
+    var t = Date.now() * 0.0018;
+
+    drawerMeshes.forEach(function (d) {
+        var mesh = d.mesh;
+        var lens = d.lens;
+
+        // Pulse red emissive on empty drawers
+        if (lens.quantity === 0) {
+            var pulse = (Math.sin(t * 1.4 + mesh.position.x * 0.7) * 0.5 + 0.5);
+            mesh.material.emissive.setRGB(pulse * 0.4, 0, 0);
+        }
+
+        // Screensaver: extra colour shimmer
+        if (screensaverMode && lens.quantity > 0) {
+            var shimmer = Math.sin(t + mesh.position.x * 0.5 + mesh.position.y * 0.3) * 0.04;
+            mesh.material.emissive.setScalar(shimmer + 0.04);
+        }
+    });
+
+    renderer.render(scene, camera);
+}
+
+// ── Resize ────────────────────────────────────────────────────────────────────
+function onResize3D() {
+    var canvas = document.getElementById('cabinet3d');
+    var w = canvas.clientWidth;
+    var h = canvas.clientHeight;
+    if (!w || !h) return;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+}
+
+// ── Hover ─────────────────────────────────────────────────────────────────────
+function onMouseMove3D(event) {
+    var rect = renderer.domElement.getBoundingClientRect();
+    mouse.x =  ((event.clientX - rect.left)  / rect.width)  * 2 - 1;
+    mouse.y = -((event.clientY - rect.top)   / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(mouse, camera);
+    var meshes    = drawerMeshes.map(function (d) { return d.mesh; });
+    var intersects = raycaster.intersectObjects(meshes);
+
+    if (intersects.length > 0) {
+        var hit = intersects[0].object;
+        // Walk up to the drawer mesh if we hit a child (handle, edges)
+        while (hit.parent && !hit.userData.lens) { hit = hit.parent; }
+
+        if (hoveredMesh !== hit) {
+            clearHover(hoveredMesh);
+            hoveredMesh = hit;
+            applyHover(hit);
+            renderer.domElement.style.cursor = 'pointer';
+        }
+    } else {
+        clearHover(hoveredMesh);
+        hoveredMesh = null;
+        renderer.domElement.style.cursor = 'default';
+    }
+}
+
+function applyHover(mesh) {
+    if (!mesh || !mesh.material) return;
+    mesh.material.emissive.setHex(0x224466);
+    mesh.scale.set(1.04, 1.04, 1.08);
+}
+
+function clearHover(mesh) {
+    if (!mesh || mesh === selectedMesh) return;
+    if (!mesh.material) return;
+    var lens = mesh.userData.lens;
+    if (lens && lens.quantity === 0) {
+        mesh.material.emissive.setRGB(0.25, 0, 0);
+    } else {
+        mesh.material.emissive.setHex(0x001100);
+    }
+    mesh.scale.set(1, 1, 1);
+}
+
+// ── Click ─────────────────────────────────────────────────────────────────────
+function onMouseClick3D(event) {
+    // Use the already-computed mouse position from the last mousemove
+    raycaster.setFromCamera(mouse, camera);
+    var meshes     = drawerMeshes.map(function (d) { return d.mesh; });
+    var intersects = raycaster.intersectObjects(meshes);
+
+    if (intersects.length > 0) {
+        var hit = intersects[0].object;
+        while (hit.parent && !hit.userData.lens) { hit = hit.parent; }
+
+        // Deselect previous selection
+        if (selectedMesh && selectedMesh !== hit) {
+            clearHover(selectedMesh);
+            selectedMesh.scale.set(1, 1, 1);
+        }
+        selectedMesh = hit;
+        hit.material.emissive.setHex(0x334455);
+        showDrawerInfo(hit.userData.lens);
+    }
+}
+
+// ── Double-click to focus ─────────────────────────────────────────────────────
+function onDblClick3D(event) {
+    raycaster.setFromCamera(mouse, camera);
+    var meshes     = drawerMeshes.map(function (d) { return d.mesh; });
+    var intersects = raycaster.intersectObjects(meshes);
+
+    if (intersects.length > 0) {
+        var hit = intersects[0].object;
+        while (hit.parent && !hit.userData.lens) { hit = hit.parent; }
+        var pos = hit.position;
+        controls.target.set(pos.x, pos.y, pos.z);
+        camera.position.set(pos.x + 2, pos.y + 1, pos.z + 4);
+        controls.update();
+    }
+}
+
+// ── Drawer info panel ─────────────────────────────────────────────────────────
+function showDrawerInfo(lens) {
+    var panel   = document.getElementById('drawerInfoPanel');
+    var content = document.getElementById('drawerInfoContent');
+
+    var qty     = lens.quantity;
+    var reorder = lens.reorder_point;
+    var status, statusColor;
+    if (qty === 0) {
+        status = 'OUT OF STOCK';  statusColor = '#ff3333';
+    } else if (qty <= reorder) {
+        status = 'LOW STOCK';     statusColor = '#ffaa00';
+    } else {
+        status = 'HEALTHY';       statusColor = '#00ff88';
+    }
+
+    var barPct  = Math.min(100, Math.round((qty / Math.max(reorder * 2.5, 1)) * 100));
+    var powerRange = lens.power_range_display || (lens.power_min + ' to ' + lens.power_max);
+
+    content.innerHTML =
+        '<div style="color:#555;font-size:0.68rem;margin-bottom:4px;letter-spacing:2px;text-transform:uppercase;">Drawer</div>' +
+        '<div style="font-size:2.6rem;font-weight:800;color:' + statusColor + ';margin-bottom:18px;line-height:1;">' +
+            lens.drawer_location +
+        '</div>' +
+
+        '<div style="background:#111;border-radius:8px;padding:11px 13px;margin-bottom:10px;">' +
+            '<div style="color:#555;font-size:0.68rem;margin-bottom:3px;letter-spacing:1px;">MATERIAL</div>' +
+            '<div style="color:#ddd;font-weight:600;">' + (lens.material || '—') + '</div>' +
+        '</div>' +
+
+        '<div style="background:#111;border-radius:8px;padding:11px 13px;margin-bottom:10px;">' +
+            '<div style="color:#555;font-size:0.68rem;margin-bottom:3px;letter-spacing:1px;">QUANTITY</div>' +
+            '<div style="font-size:2rem;font-weight:800;color:' + statusColor + ';line-height:1;">' + qty + '</div>' +
+            '<div style="color:#555;font-size:0.72rem;margin-top:2px;">reorder at ' + reorder + '</div>' +
+            '<div style="background:#1a1a2e;border-radius:4px;height:6px;margin-top:10px;overflow:hidden;">' +
+                '<div style="height:100%;width:' + barPct + '%;background:' + statusColor + ';border-radius:4px;transition:width 0.5s;"></div>' +
+            '</div>' +
+        '</div>' +
+
+        '<div style="background:#111;border-radius:8px;padding:11px 13px;margin-bottom:10px;">' +
+            '<div style="color:#555;font-size:0.68rem;margin-bottom:3px;letter-spacing:1px;">POWER RANGE</div>' +
+            '<div style="color:#ddd;font-family:monospace;font-size:0.9rem;">' + powerRange + '</div>' +
+        '</div>' +
+
+        '<div style="background:' + (qty === 0 ? '#280808' : qty <= reorder ? '#281a00' : '#082810') + ';' +
+             'border:1px solid ' + statusColor + ';border-radius:8px;padding:10px;margin-bottom:18px;' +
+             'text-align:center;font-weight:700;color:' + statusColor + ';letter-spacing:1px;">' +
+            status +
+        '</div>' +
+
+        '<a href="/history/' + lens.id + '" class="btn btn-outline-secondary btn-sm w-100 mb-2" ' +
+           'style="font-size:0.8rem;">&#x1F4CA; View History</a>' +
+        '<a href="/#lens-' + lens.id + '" class="btn btn-primary btn-sm w-100" ' +
+           'style="font-size:0.8rem;">&#x2190; Back to Inventory</a>';
+
+    panel.style.transform = 'translateX(0)';
+}
+
+function closeDrawerPanel() {
+    document.getElementById('drawerInfoPanel').style.transform = 'translateX(100%)';
+    if (selectedMesh) {
+        clearHover(selectedMesh);
+        selectedMesh.scale.set(1, 1, 1);
+        selectedMesh = null;
+    }
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+function toggle3dWireframe() {
+    wireframeMode = !wireframeMode;
+    drawerMeshes.forEach(function (d) {
+        d.mesh.material.wireframe = wireframeMode;
+        // Hide the explicit edge lines when in wireframe (redundant)
+        if (d.mesh.userData.edgeLines) {
+            d.mesh.userData.edgeLines.visible = !wireframeMode;
+        }
+    });
+    var btn = document.getElementById('btn3dWireframe');
+    btn.className = 'btn btn-sm ' + (wireframeMode ? 'btn-light' : 'btn-outline-light');
+}
+
+function toggle3dExplode() {
+    explodeMode = !explodeMode;
+    drawerMeshes.forEach(function (d) {
+        var base = d.mesh.userData.basePos;
+        if (explodeMode) {
+            // Explode radially from origin, plus a random Z offset
+            var factor = EXPLODE_DIST * 0.35;
+            var zOffset = (Math.random() - 0.5) * EXPLODE_DIST;
+            d.mesh.position.set(
+                base.x * (1 + factor),
+                base.y * (1 + factor),
+                base.z + zOffset
+            );
+        } else {
+            d.mesh.position.set(base.x, base.y, base.z);
+        }
+    });
+    var btn = document.getElementById('btn3dExplode');
+    btn.className = 'btn btn-sm ' + (explodeMode ? 'btn-warning' : 'btn-outline-warning');
+}
+
+function resetCamera() {
+    explodeMode = false;
+    drawerMeshes.forEach(function (d) {
+        var b = d.mesh.userData.basePos;
+        d.mesh.position.set(b.x, b.y, b.z);
+        d.mesh.scale.set(1, 1, 1);
+    });
+    document.getElementById('btn3dExplode').className = 'btn btn-sm btn-outline-warning';
+
+    camera.position.set(9, 7, 14);
+    controls.target.set(0, 0, 0);
+    controls.reset();
+}
+
+function toggleScreensaver() {
+    screensaverMode = !screensaverMode;
+    controls.autoRotate = screensaverMode;
+    if (!screensaverMode) {
+        // Reset emissive to normal
+        drawerMeshes.forEach(function (d) {
+            if (d.lens.quantity > 0) d.mesh.material.emissive.setScalar(0);
+        });
+    }
+    var btn = document.getElementById('btn3dScreensaver');
+    btn.className = 'btn btn-sm ' + (screensaverMode ? 'btn-success' : 'btn-outline-success');
+}
+
+function setFilter3d(filter) {
+    currentFilter = filter;
+    document.querySelectorAll('.filter-btn').forEach(function (btn) {
+        btn.classList.toggle('active', btn.dataset.filter === filter);
+    });
+    drawerMeshes.forEach(function (d) {
+        var lens = d.lens;
+        var show = true;
+        if (filter === 'low')      show = lens.quantity > 0 && lens.quantity <= lens.reorder_point;
+        if (filter === 'critical') show = lens.quantity === 0;
+        d.mesh.visible = show;
+    });
+}
+
+function searchDrawer3d(query) {
+    var q = (query || '').toLowerCase().trim();
+    drawerMeshes.forEach(function (d) {
+        var lens    = d.lens;
+        var loc     = (lens.drawer_location || '').toLowerCase();
+        var mat     = (lens.material       || '').toLowerCase();
+        var matches = !q || loc.includes(q) || mat.includes(q);
+
+        if (q && matches) {
+            d.mesh.material.emissive.setHex(0x224422);
+            d.mesh.scale.set(1.08, 1.08, 1.08);
+        } else if (q && !matches) {
+            d.mesh.material.emissive.setScalar(0);
+            d.mesh.material.opacity = 0.25;
+            d.mesh.scale.set(0.95, 0.95, 0.95);
+        } else {
+            // No search query — reset
+            d.mesh.material.emissive.setHex(lens.quantity === 0 ? 0x220000 : 0x001100);
+            d.mesh.material.opacity = 0.92;
+            d.mesh.scale.set(1, 1, 1);
+        }
+    });
+}
+
+function updateCabinetStats() {
+    var healthy  = drawerMeshes.filter(function (d) { return d.lens.quantity > d.lens.reorder_point; }).length;
+    var low      = drawerMeshes.filter(function (d) { return d.lens.quantity > 0 && d.lens.quantity <= d.lens.reorder_point; }).length;
+    var empty    = drawerMeshes.filter(function (d) { return d.lens.quantity === 0; }).length;
+    var total    = drawerMeshes.length;
+    document.getElementById('cabinetStats').innerHTML =
+        '<span style="color:#00ff88;">&#x2713; ' + healthy + '</span>&nbsp;&nbsp;' +
+        '<span style="color:#ffaa00;">&#x26A0; ' + low     + '</span>&nbsp;&nbsp;' +
+        '<span style="color:#ff3333;">&#x2715; ' + empty   + '</span>' +
+        '<div style="margin-top:4px;color:#555;">' + total + ' drawers total</div>';
+}
+
+// ── Kick-off ──────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+    // Small delay ensures the canvas has laid out properly
+    setTimeout(init3D, 60);
+});
+</script>
+{% endblock %}

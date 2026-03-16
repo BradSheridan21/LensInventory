@@ -2,66 +2,367 @@
 {% block title %}Dashboard — Lens Inventory{% endblock %}
 
 {% block content %}
+
+<!-- ── CRITICAL STOCK ALERT ──────────────────────────────────────────────── -->
+<div id="criticalAlert" style="display:none;border:1px solid #ff3333;background:rgba(255,0,0,0.05);animation:text-flicker 3s infinite;"
+     class="alert alert-danger d-flex align-items-center gap-2 mb-3">
+  <span style="font-size:1.2rem;">&#x26A0;&#xFE0F;</span>
+  <strong>CRITICAL STOCK FAILURE</strong> —
+  <span id="criticalCount">0</span> lens(es) have reached zero inventory. Immediate reorder required.
+  <button onclick="document.getElementById('criticalAlert').style.display='none'" class="btn-close btn-close-white ms-auto"></button>
+</div>
+
+<!-- ── LAB PULSE BAR ─────────────────────────────────────────────────────── -->
+<style>
+  .lab-pulse-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.6rem 1rem;
+    margin-bottom: 1.25rem;
+    font-size: 0.82rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .lab-pulse-bar::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #20c997, #4dabf7, #a855f7, #20c997);
+    background-size: 200% 100%;
+    animation: pulse-bar-scan 3s linear infinite;
+  }
+  @keyframes pulse-bar-scan {
+    0%   { background-position: 0% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .lpb-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+  .lpb-item {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+  .lpb-item strong { color: var(--text); }
+  .lpb-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #6c757d;
+    flex-shrink: 0;
+    transition: background-color 0.4s ease !important;
+  }
+  .lpb-dot.connected {
+    background: #20c997;
+    box-shadow: 0 0 0 0 rgba(32,201,151,0.7);
+    animation: lpb-pulse 2s ease-in-out infinite;
+  }
+  @keyframes lpb-pulse {
+    0%   { box-shadow: 0 0 0 0   rgba(32,201,151,0.7); }
+    70%  { box-shadow: 0 0 0 5px rgba(32,201,151,0);   }
+    100% { box-shadow: 0 0 0 0   rgba(32,201,151,0);   }
+  }
+  .lpb-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 2px 9px;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .lpb-badge-tv     { background:rgba(13,110,253,0.08); border-color:rgba(13,110,253,0.3); color:#60a5fa; }
+  .lpb-badge-tv:hover { background:rgba(13,110,253,0.18); color:#93c5fd; text-decoration:none; }
+  .lpb-badge-war    { background:rgba(220,53,69,0.08);  border-color:rgba(220,53,69,0.3);  color:#f87171; }
+  .lpb-badge-war:hover { background:rgba(220,53,69,0.18); color:#fca5a5; text-decoration:none; }
+  .lpb-badge-oracle { background:rgba(168,85,247,0.08); border-color:rgba(168,85,247,0.3); color:#c084fc; }
+  .lpb-badge-oracle:hover { background:rgba(168,85,247,0.18); color:#d8b4fe; text-decoration:none; }
+  .lpb-health-score {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 12px;
+    border: 1px solid;
+  }
+  .lpb-health-good    { background:rgba(32,201,151,0.1);  border-color:rgba(32,201,151,0.3);  color:#20c997; }
+  .lpb-health-ok      { background:rgba(13,202,240,0.1);  border-color:rgba(13,202,240,0.3);  color:#0dcaf0; }
+  .lpb-health-warn    { background:rgba(255,193,7,0.1);   border-color:rgba(255,193,7,0.3);   color:#ffc107; }
+  .lpb-health-danger  { background:rgba(220,53,69,0.1);   border-color:rgba(220,53,69,0.3);   color:#f87171; }
+</style>
+
+<div class="lab-pulse-bar mb-3" id="labPulseBar">
+  <!-- Live dot -->
+  <div class="lpb-item">
+    <span class="lpb-dot" id="lpbLiveDot"></span>
+    <span id="lpbLiveLabel">Connecting...</span>
+  </div>
+
+  <div class="lpb-divider"></div>
+
+  <!-- Active tech count -->
+  <div class="lpb-item">
+    <i class="bi bi-person-fill" style="color:#4dabf7;"></i>
+    <span><strong id="lpbTechCount">—</strong> tech active</span>
+  </div>
+
+  <div class="lpb-divider"></div>
+
+  <!-- Jobs in progress -->
+  <div class="lpb-item">
+    <i class="bi bi-clipboard2-pulse-fill" style="color:#20c997;"></i>
+    <span><strong id="lpbJobsActive">—</strong> jobs active</span>
+  </div>
+
+  <div class="lpb-divider"></div>
+
+  <!-- Low stock count -->
+  <div class="lpb-item">
+    <i class="bi bi-exclamation-triangle-fill" style="color:#fbbf24;"></i>
+    <span><strong id="lpbLowStock">{{ low_stock_count }}</strong> low stock</span>
+  </div>
+
+  <div class="lpb-divider d-none d-sm-block"></div>
+
+  <!-- Quick links -->
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="{{ url_for('tv_dashboard') }}" target="_blank" class="lpb-badge lpb-badge-tv">
+      &#x1F4FA; TV
+    </a>
+    <button onclick="toggleWarRoom()" class="lpb-badge lpb-badge-war" style="border:none; cursor:pointer;">
+      &#x2694;&#xFE0F; WAR ROOM
+    </button>
+    <button onclick="toggleOracle()" class="lpb-badge lpb-badge-oracle" style="border:none; cursor:pointer;">
+      &#x1F52E; ORACLE
+    </button>
+  </div>
+
+  <!-- Health score — pushed right -->
+  <div class="ms-auto d-flex align-items-center gap-2">
+    <span style="font-size:0.72rem; color:var(--text-muted);">Lab Health</span>
+    <span class="lpb-health-score lpb-health-{{ lab_health_variant }}">{{ lab_health_score }}%</span>
+  </div>
+</div>
+
+<script>
+/* ── LAB PULSE BAR live updates ──────────────────────────────────────────────── */
+(function () {
+  var dot   = document.getElementById('lpbLiveDot');
+  var label = document.getElementById('lpbLiveLabel');
+  var jobEl = document.getElementById('lpbJobsActive');
+  var techEl = document.getElementById('lpbTechCount');
+
+  // Socket connection state mirrors the navbar dot
+  document.addEventListener('live:connected', function () {
+    if (dot) { dot.classList.add('connected'); }
+    if (label) label.textContent = 'Live';
+  });
+  document.addEventListener('live:disconnected', function () {
+    if (dot) { dot.classList.remove('connected'); }
+    if (label) label.textContent = 'Offline';
+  });
+
+  // Pull fresh stats on socket stats_update event
+  document.addEventListener('live:connected', function (e) {
+    var sock = e.detail && e.detail.socket;
+    if (!sock) return;
+    sock.on('stats_update', function (data) {
+      if (jobEl && data.jobs_active !== undefined) jobEl.textContent = data.jobs_active;
+    });
+  });
+
+  // Count technicians known locally (from localStorage session)
+  function countActiveTechs() {
+    var stored = null;
+    try { stored = JSON.parse(localStorage.getItem('lens-tech-name')); } catch(e) {}
+    // We track "active" as anyone who selected a tech this session
+    return stored && stored.name ? 1 : 0;
+  }
+  if (techEl) techEl.textContent = countActiveTechs();
+
+  // Initial stats fetch
+  fetch('/api/tv/stats')
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (jobEl && d.jobs_active !== undefined) jobEl.textContent = d.jobs_active;
+    })
+    .catch(function () {});
+})();
+</script>
+
 <div class="d-flex justify-content-between align-items-center mb-4">
-  <h2 class="mb-0"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Inventory Dashboard</h2>
-  <a href="{{ url_for('add_lens') }}" class="btn btn-primary">
-    <i class="bi bi-plus-circle me-1"></i>Add Lens Blank
-  </a>
+  <div>
+    <h2 class="mb-0 fw-800" style="font-size:1.6rem; font-weight:800;">
+      <span style="background: linear-gradient(135deg, var(--accent-cyan), var(--accent-violet)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Inventory</span>
+      <span style="color: var(--text-primary);"> Dashboard</span>
+    </h2>
+    <div style="font-size:0.78rem; color: var(--text-muted); margin-top:0.2rem;">Real-time lens blank tracking</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('export_full_inventory_csv') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </a>
+    <a href="{{ url_for('report') }}" class="btn btn-outline-secondary btn-sm" title="Generate print-ready PDF report">
+      <i class="bi bi-file-earmark-text me-1"></i>Generate Report
+    </a>
+    <a href="{{ url_for('add_lens') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus-circle me-1"></i>Add Lens Blank
+    </a>
+  </div>
+</div>
+
+<!-- WEATHER WIDGET -->
+<div id="weatherWidget" class="weather-widget mb-4">
+  <div class="weather-inner d-flex align-items-center gap-4 p-4">
+    <div class="weather-icon-wrapper">
+      <div class="weather-icon">&#x26C5;</div>
+    </div>
+    <div class="weather-main flex-grow-1">
+      <div class="weather-condition">Loading Lab Conditions...</div>
+      <div class="weather-description">Calculating inventory health score</div>
+    </div>
+  </div>
+</div>
+
+<!-- Dark Matter Widget -->
+<div id="darkMatterWidget" class="card mb-4" style="border-color:rgba(147,51,234,0.3)!important;background:rgba(147,51,234,0.03)!important;">
+  <div class="card-header d-flex justify-content-between align-items-center"
+       onclick="toggleDarkMatter()" style="cursor:pointer;user-select:none;">
+    <span>&#x1F311; DARK MATTER &mdash; <span id="dmUnitsCount">Loading...</span> units in transit</span>
+    <span id="dmChevron">&#x25BC;</span>
+  </div>
+  <div id="darkMatterBody" class="card-body p-0" style="display:none;">
+    <div id="darkMatterContent" class="p-3">
+      <p class="text-muted text-center">Loading incoming inventory data...</p>
+    </div>
+  </div>
 </div>
 
 <!-- Stats row -->
 <div class="row g-3 mb-4">
-  <div class="col-sm-4">
-    <div class="card stat-card primary h-100 shadow-sm">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Total SKUs</div>
-        <div class="fs-2 fw-bold text-primary">{{ total_lenses }}</div>
-        <div class="text-muted small">unique lens blanks</div>
+  <div class="col-6 col-md-3">
+    <div class="glass-card stat-card cyan animate-in">
+      <i class="bi bi-collection-fill stat-icon"></i>
+      <div class="stat-number">{{ total_lenses }}</div>
+      <div class="stat-label">Total SKUs</div>
+      <div class="text-muted" style="font-size:0.72rem; margin-top:0.35rem;">unique lens blanks</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="glass-card stat-card green animate-in" style="animation-delay:0.05s;">
+      <i class="bi bi-boxes stat-icon"></i>
+      <div class="stat-number">{{ total_units }}</div>
+      <div class="stat-label">Total Units</div>
+      <div class="text-muted" style="font-size:0.72rem; margin-top:0.35rem;">pairs in stock</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="glass-card stat-card amber animate-in" style="animation-delay:0.1s;">
+      <i class="bi bi-exclamation-triangle-fill stat-icon"></i>
+      <div class="stat-number">{{ low_stock_count }}</div>
+      <div class="stat-label">Low Stock</div>
+      <div style="font-size:0.72rem; margin-top:0.35rem;">
+        SKUs at &le;5 units
+        {% if low_stock_count > 0 %}
+          <a href="{{ url_for('low_stock') }}" class="ms-1 text-amber" style="color:var(--accent-amber);">view &rarr;</a>
+        {% endif %}
       </div>
     </div>
   </div>
-  <div class="col-sm-4">
-    <div class="card stat-card success h-100 shadow-sm">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Total Units</div>
-        <div class="fs-2 fw-bold text-success">{{ total_units }}</div>
-        <div class="text-muted small">pairs in stock</div>
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-4">
-    <div class="card stat-card warning h-100 shadow-sm">
-      <div class="card-body">
-        <div class="text-muted small mb-1">Low Stock</div>
-        <div class="fs-2 fw-bold text-warning">{{ low_stock_count }}</div>
-        <div class="text-muted small">
-          SKUs at &le;5 units
-          {% if low_stock_count > 0 %}
-            <a href="{{ url_for('low_stock') }}" class="ms-1 text-warning">view &rarr;</a>
-          {% endif %}
-        </div>
+  <div class="col-6 col-md-3">
+    <div class="glass-card stat-card violet animate-in" style="animation-delay:0.15s;">
+      <i class="bi bi-heart-pulse-fill stat-icon"></i>
+      <div class="stat-number">{{ lab_health_score }}</div>
+      <div class="stat-label">Lab Health</div>
+      <div style="font-size:0.72rem; margin-top:0.35rem;">
+        overall inventory score
+        <a href="{{ url_for('health_dashboard') }}" class="ms-1" style="color:var(--accent-violet);">details &rarr;</a>
       </div>
     </div>
   </div>
 </div>
 
+<!-- Sticky live-filter bar -->
+<div id="liveStatsBar" class="live-stats-bar shadow-sm mb-0">
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <span class="live-stat">
+      <i class="bi bi-table text-primary me-1"></i>
+      <strong id="visibleCount">{{ lenses|length }}</strong>
+      <span class="text-muted small ms-1">rows</span>
+    </span>
+    <span class="live-stat">
+      <i class="bi bi-boxes text-success me-1"></i>
+      <strong id="visibleUnits">{{ total_units }}</strong>
+      <span class="text-muted small ms-1">units</span>
+    </span>
+    <span class="live-stat">
+      <i class="bi bi-exclamation-triangle text-warning me-1"></i>
+      <strong id="visibleLowStock">{{ low_stock_count }}</strong>
+      <span class="text-muted small ms-1">low stock</span>
+    </span>
+    <span id="filterActiveLabel" class="badge bg-primary ms-auto d-none">
+      <i class="bi bi-funnel-fill me-1"></i>Filtered
+    </span>
+  </div>
+</div>
+
 <!-- Filters -->
-<div class="card shadow-sm mb-3">
+<div class="card shadow-sm mb-3" style="border-top-left-radius:0;border-top-right-radius:0;">
   <div class="card-body py-2">
-    <form method="get" class="row g-2 align-items-center">
+    <!-- Live text search row -->
+    <div class="row g-2 align-items-center mb-2">
+      <div class="col">
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" id="liveSearch" class="form-control"
+                 placeholder="Filter by drawer, material, power range..."
+                 autocomplete="off" spellcheck="false" />
+          <button id="clearSearch" class="btn btn-outline-secondary d-none" type="button"
+                  title="Clear search">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- Material + urgency + sort row -->
+    <form method="get" id="filterForm" class="row g-2 align-items-center">
       <div class="col-auto">
-        <label class="col-form-label fw-semibold">Filter:</label>
+        <label class="col-form-label fw-semibold small">Material:</label>
       </div>
       <div class="col-auto">
-        <select name="material" class="form-select form-select-sm" onchange="this.form.submit()">
+        <select name="material" id="materialFilter" class="form-select form-select-sm">
           <option value="">All materials</option>
           {% for m in materials %}
             <option value="{{ m }}" {% if m == material_filter %}selected{% endif %}>{{ m }}</option>
           {% endfor %}
         </select>
       </div>
+      <div class="col-auto">
+        <label class="col-form-label fw-semibold small">Urgency:</label>
+      </div>
+      <div class="col-auto">
+        <div class="btn-group btn-group-sm" id="urgencyFilter" role="group">
+          <button type="button" class="btn btn-outline-secondary urgency-btn active" data-urgency="">All</button>
+          <button type="button" class="btn btn-outline-danger urgency-btn"   data-urgency="critical">Critical</button>
+          <button type="button" class="btn btn-outline-warning urgency-btn"  data-urgency="warning">Warning</button>
+          <button type="button" class="btn btn-outline-info urgency-btn"     data-urgency="watch">Watching</button>
+        </div>
+      </div>
       <div class="col-auto ms-auto">
-        <label class="col-form-label fw-semibold">Sort:</label>
+        <label class="col-form-label fw-semibold small">Sort:</label>
       </div>
       <div class="col-auto">
         <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
@@ -83,35 +384,56 @@
 </div>
 
 <!-- Table -->
+<div style="height:2px; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-violet), transparent); border-radius: 2px; margin-bottom: 1rem;"></div>
 {% if lenses %}
 <div class="card shadow-sm">
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0" id="inventoryTable">
       <thead class="table-dark">
         <tr>
+          <th style="width:36px;">
+            <input type="checkbox" id="selectAll" class="form-check-input"
+                   title="Select all visible rows" />
+          </th>
           <th>Drawer</th>
           <th>Material</th>
           <th>Base Curve</th>
           <th>Diameter</th>
           <th>Power Range</th>
           <th>Qty</th>
+          <th style="min-width:100px;">DNA</th>
           <th>Date Added</th>
           <th class="text-end">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for lens in lenses %}
-        <tr {% if lens.is_low_stock %}class="low-stock-row"{% endif %}>
+        <tr class="inventory-row {% if lens.is_low_stock %}low-stock-row{% endif %}"
+            data-lens-id="{{ lens.id }}"
+            data-material="{{ lens.material }}"
+            data-drawer="{{ lens.drawer_location }}"
+            data-quantity="{{ lens.quantity }}"
+            data-urgency="{{ lens.urgency }}"
+            data-power-min="{{ lens.power_min }}"
+            data-power-max="{{ lens.power_max }}"
+            data-low-stock="{{ '1' if lens.is_low_stock else '0' }}">
+          <td>
+            <input type="checkbox" class="form-check-input row-checkbox"
+                   data-id="{{ lens.id }}" />
+          </td>
           <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
           <td>
-            <span class="badge
-              {% if lens.material == 'CR-39' %}bg-primary
-              {% elif lens.material == 'Polycarbonate' %}bg-purple text-white" style="background:#6f42c1
-              {% elif lens.material == 'Trivex' %}bg-success
-              {% elif 'Hi-Index' in lens.material %}bg-warning text-dark
-              {% else %}bg-secondary{% endif %}">
-              {{ lens.material }}
-            </span>
+            {% if lens.material == 'CR-39' %}
+              <span class="badge bg-primary">{{ lens.material }}</span>
+            {% elif lens.material == 'Polycarbonate' %}
+              <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+            {% elif lens.material == 'Trivex' %}
+              <span class="badge bg-success">{{ lens.material }}</span>
+            {% elif 'Hi-Index' in lens.material %}
+              <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ lens.material }}</span>
+            {% endif %}
           </td>
           <td>{{ "%.2f"|format(lens.base_curve) }}</td>
           <td>{{ "%.1f"|format(lens.diameter) }} mm</td>
@@ -125,7 +447,8 @@
                   <i class="bi bi-dash"></i>
                 </button>
               </form>
-              <span class="fw-bold {% if lens.is_low_stock %}text-danger{% endif %} px-1">
+              <span class="fw-bold qty-cell {% if lens.is_low_stock %}text-danger{% endif %} px-1"
+                    data-id="{{ lens.id }}">
                 {{ lens.quantity }}
                 {% if lens.is_low_stock %}<i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Low stock"></i>{% endif %}
               </span>
@@ -135,13 +458,53 @@
                   <i class="bi bi-plus"></i>
                 </button>
               </form>
+              <button type="button" class="btn btn-outline-success btn-sm px-1 py-0"
+                      data-bs-toggle="modal" data-bs-target="#receiveModal{{ lens.id }}"
+                      title="Receive stock">
+                <i class="bi bi-box-arrow-in-down"></i>
+              </button>
             </div>
+          </td>
+          <td style="padding:4px 8px;">
+            <a href="{{ url_for('dna_lab') }}" title="View DNA Lab" style="display:block;text-decoration:none;">
+              <canvas class="dna-barcode-mini"
+                      width="100" height="20"
+                      style="display:block;border-radius:4px;cursor:pointer;image-rendering:pixelated;"
+                      data-material="{{ lens.material }}"
+                      data-base-curve="{{ lens.base_curve }}"
+                      data-power-min="{{ lens.power_min }}"
+                      data-power-max="{{ lens.power_max }}"
+                      data-diameter="{{ lens.diameter }}"
+                      data-quantity="{{ lens.quantity }}"
+                      data-reorder="{{ lens.reorder_point }}"
+                      data-lens-type="{{ lens.lens_type or 'single_vision' }}">
+              </canvas>
+            </a>
           </td>
           <td class="text-muted small">{{ lens.date_added.strftime('%Y-%m-%d') }}</td>
           <td class="text-end">
             <a href="{{ url_for('edit_lens', lens_id=lens.id) }}" class="btn btn-outline-primary btn-sm me-1">
               <i class="bi bi-pencil"></i>
             </a>
+            <a href="{{ url_for('lens_history', lens_id=lens.id) }}" class="btn btn-outline-secondary btn-sm me-1"
+               title="View history">
+              <i class="bi bi-clock-history"></i>
+            </a>
+            <button type="button" class="btn btn-outline-warning btn-sm me-1"
+                    data-bs-toggle="modal" data-bs-target="#wasteModal{{ lens.id }}"
+                    title="Report waste">
+              <i class="bi bi-x-circle"></i>
+            </button>
+            <button type="button"
+                    class="btn btn-outline-info btn-sm me-1"
+                    data-compare-id="{{ lens.id }}"
+                    data-compare-mat="{{ lens.material }}"
+                    data-compare-drawer="{{ lens.drawer_location }}"
+                    data-compare-power="{{ lens.power_range_display }}"
+                    data-compare-qty="{{ lens.quantity }}"
+                    title="Add to comparison">
+              <i class="bi bi-layout-split"></i>
+            </button>
             <button type="button" class="btn btn-outline-danger btn-sm"
                     data-bs-toggle="modal" data-bs-target="#deleteModal{{ lens.id }}">
               <i class="bi bi-trash"></i>
@@ -152,6 +515,12 @@
       </tbody>
     </table>
   </div>
+  <!-- Empty-state shown when all rows are filtered out -->
+  <div id="noResultsRow" class="d-none text-center text-muted py-5">
+    <i class="bi bi-funnel fs-2 d-block mb-2"></i>
+    No rows match your filters.
+    <button id="clearAllFilters" class="btn btn-link p-0 ms-1">Clear all filters</button>
+  </div>
 </div>
 {% else %}
   <div class="alert alert-info text-center py-5">
@@ -160,6 +529,101 @@
     <a href="{{ url_for('add_lens') }}" class="alert-link">Add one now.</a>
   </div>
 {% endif %}
+
+<!-- ── Batch Actions Toolbar (fixed bottom, JS-only) ────────────────────── -->
+<div id="batchToolbar" class="batch-toolbar d-none">
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <span class="fw-semibold">
+      <i class="bi bi-check2-square me-1"></i>
+      <span id="batchCount">0</span> selected
+    </span>
+    <div class="vr d-none d-sm-block"></div>
+    <button type="button" class="btn btn-sm btn-warning"
+            data-bs-toggle="modal" data-bs-target="#batchAdjustModal">
+      <i class="bi bi-plus-slash-minus me-1"></i>Bulk Adjust &plusmn;
+    </button>
+    <button type="button" class="btn btn-sm btn-success"
+            data-bs-toggle="modal" data-bs-target="#batchReceiveModal">
+      <i class="bi bi-box-arrow-in-down me-1"></i>Bulk Receive
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-light" id="batchExportBtn">
+      <i class="bi bi-download me-1"></i>Bulk Export
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-light ms-auto"
+            id="clearSelectionBtn" title="Clear selection">
+      <i class="bi bi-x-lg"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ── Batch Adjust Modal ─────────────────────────────────────────────────── -->
+<div class="modal fade" id="batchAdjustModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-warning text-dark">
+        <h5 class="modal-title"><i class="bi bi-plus-slash-minus me-2"></i>Bulk Adjust Quantity</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-3">
+          Apply a quantity change to all <strong id="batchAdjustCount">0</strong> selected lens(es).
+          Use a positive number to add, negative to subtract.
+        </p>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Delta (e.g. +5 or -3)</label>
+          <input type="number" id="batchDelta" class="form-control" value="0" />
+        </div>
+        <div class="mb-1">
+          <label class="form-label fw-semibold">
+            Note <span class="text-muted fw-normal">(optional)</span>
+          </label>
+          <input type="text" id="batchAdjustNote" class="form-control" maxlength="200"
+                 placeholder="Reason for adjustment" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-warning" id="batchAdjustConfirm">
+          <i class="bi bi-check-lg me-1"></i>Apply to All
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Batch Receive Modal ────────────────────────────────────────────────── -->
+<div class="modal fade" id="batchReceiveModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="bi bi-box-arrow-in-down me-2"></i>Bulk Receive Stock</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-3">
+          Add stock to all <strong id="batchReceiveCount">0</strong> selected lens(es).
+        </p>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Quantity to Add</label>
+          <input type="number" id="batchReceiveQty" class="form-control" value="1" min="1" />
+        </div>
+        <div class="mb-1">
+          <label class="form-label fw-semibold">
+            Note <span class="text-muted fw-normal">(optional)</span>
+          </label>
+          <input type="text" id="batchReceiveNote" class="form-control" maxlength="200"
+                 placeholder="e.g. Received from supplier" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success" id="batchReceiveConfirm">
+          <i class="bi bi-check-lg me-1"></i>Receive All
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Delete modals -->
 {% for lens in lenses %}
@@ -184,4 +648,1235 @@
   </div>
 </div>
 {% endfor %}
+
+<!-- Receive stock modals -->
+{% for lens in lenses %}
+<div class="modal fade" id="receiveModal{{ lens.id }}" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="bi bi-box-arrow-in-down me-2"></i>Receive Stock</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('receive_stock', lens_id=lens.id) }}">
+        <div class="modal-body">
+          <p class="mb-3">
+            Adding stock to <strong>{{ lens.material }}</strong> BC {{ "%.2f"|format(lens.base_curve) }}
+            &mdash; drawer <strong>{{ lens.drawer_location }}</strong>
+            (currently <strong>{{ lens.quantity }}</strong> in stock).
+          </p>
+          <div class="mb-3">
+            <label for="receiveQty{{ lens.id }}" class="form-label fw-semibold">Quantity to Add</label>
+            <input type="number" name="quantity" id="receiveQty{{ lens.id }}"
+                   class="form-control" value="1" min="1" max="9999" required />
+          </div>
+          <div class="mb-1">
+            <label for="receiveNote{{ lens.id }}" class="form-label fw-semibold">
+              Note <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <input type="text" name="note" id="receiveNote{{ lens.id }}"
+                   class="form-control" maxlength="200"
+                   placeholder="e.g. Received from supplier invoice #123" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-check-lg me-1"></i>Receive Stock
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+<!-- Waste / Loss modals -->
+{% for lens in lenses %}
+<div class="modal fade" id="wasteModal{{ lens.id }}" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title"><i class="bi bi-x-circle me-2"></i>Report Waste / Loss</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('waste_log', lens_id=lens.id) }}">
+        <div class="modal-body">
+          <p class="mb-3 text-muted small">
+            Reporting waste for <strong>{{ lens.material }}</strong>
+            BC {{ "%.2f"|format(lens.base_curve) }} &mdash;
+            drawer <strong>{{ lens.drawer_location }}</strong>
+            (currently <strong>{{ lens.quantity }}</strong> in stock).
+          </p>
+          <div class="row g-2 mb-3">
+            <div class="col-sm-4">
+              <label class="form-label fw-semibold">Quantity</label>
+              <input type="number" name="quantity" class="form-control"
+                     value="1" min="1" required />
+            </div>
+            <div class="col-sm-8">
+              <label class="form-label fw-semibold">Reason</label>
+              <select name="reason" class="form-select" required>
+                <option value="broken">Broken</option>
+                <option value="scratched">Scratched</option>
+                <option value="wrong_order">Wrong Order</option>
+                <option value="expired">Expired</option>
+                <option value="contaminated">Contaminated</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">
+              Description <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <input type="text" name="description" class="form-control" maxlength="200"
+                   placeholder="Additional details about the waste event" />
+          </div>
+          <div class="mb-1">
+            <label class="form-label fw-semibold">
+              Technician <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <input type="text" name="technician" class="form-control" maxlength="50"
+                   placeholder="Who is reporting this?" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-danger">
+            <i class="bi bi-x-circle me-1"></i>Record Waste
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+{% endblock %}
+
+{% block scripts %}
+<style>
+  /* ═══════════════════════════════════════════════════════════════════════════
+     INVENTORY WEATHER SYSTEM
+  ═══════════════════════════════════════════════════════════════════════════ */
+
+  .weather-widget {
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.05);
+    transition: background 2s ease;
+    background: linear-gradient(135deg, #141e30, #243b55);
+    min-height: 110px;
+  }
+
+  .weather-inner {
+    position: relative;
+    z-index: 2;
+  }
+
+  .weather-icon {
+    font-size: 3.5rem;
+    line-height: 1;
+    animation: weather-bounce 3s ease-in-out infinite;
+    display: block;
+    text-align: center;
+  }
+
+  @keyframes weather-bounce {
+    0%,100% { transform: translateY(0); }
+    50%      { transform: translateY(-8px); }
+  }
+
+  .weather-condition {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #fff;
+    letter-spacing: 1px;
+  }
+
+  .weather-description {
+    color: rgba(255,255,255,0.6);
+    font-size: 0.85rem;
+    margin-top: 4px;
+  }
+
+  .weather-metrics {
+    flex-shrink: 0;
+  }
+
+  .weather-metric {
+    text-align: center;
+    min-width: 72px;
+  }
+
+  .metric-value {
+    font-size: 1.05rem;
+    font-weight: bold;
+    color: #00d4ff;
+  }
+
+  .metric-label {
+    font-size: 0.62rem;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    letter-spacing: 1px;
+    margin-top: 2px;
+  }
+
+  .weather-score-circle {
+    flex-shrink: 0;
+    text-align: center;
+  }
+
+  /* Particles layer */
+  .weather-particles {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+  }
+
+  /* ── Rain drops ─────────────────────────────────────────────────────────── */
+  .rain-drop {
+    position: absolute;
+    width: 1px;
+    height: 14px;
+    background: linear-gradient(to bottom, transparent, rgba(150,200,255,0.85));
+    top: -20px;
+    animation: rain-fall linear infinite;
+  }
+
+  @keyframes rain-fall {
+    to { transform: translateY(140px); opacity: 0; }
+  }
+
+  /* Storm mode adds an extra angle to the drops */
+  [data-condition="storm"] .rain-drop {
+    width: 2px;
+    height: 18px;
+    background: linear-gradient(to bottom, transparent, rgba(180,220,255,0.9));
+    transform: rotate(-15deg);
+  }
+
+  /* ── Sparkles (clear sky) ─────────────────────────────────────────────── */
+  .sparkle {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: gold;
+    border-radius: 50%;
+    animation: sparkle-fade ease-in-out infinite;
+  }
+
+  @keyframes sparkle-fade {
+    0%,100% { opacity: 0;   transform: scale(0); }
+    50%      { opacity: 1;   transform: scale(1.6); }
+  }
+
+  /* ── Tornado orbiting dots ────────────────────────────────────────────── */
+  .tornado-dot {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: rgba(255, 60, 60, 0.85);
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    animation: tornado-orbit linear infinite;
+  }
+
+  @keyframes tornado-orbit {
+    0%   { transform: rotate(var(--start-angle)) translateX(var(--radius)) rotate(calc(-1 * var(--start-angle))); }
+    100% { transform: rotate(calc(var(--start-angle) + 360deg)) translateX(var(--radius)) rotate(calc(-1 * (var(--start-angle) + 360deg))); }
+  }
+
+  /* ── Cloud floaters (overcast / partly cloudy) ────────────────────────── */
+  .cloud-puff {
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(180,190,210,0.12);
+    animation: cloud-drift linear infinite;
+  }
+
+  @keyframes cloud-drift {
+    from { transform: translateX(-80px); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    to   { transform: translateX(calc(100% + 80px)); opacity: 0; }
+  }
+
+  /* ── Condition-specific storm pulse ─────────────────────────────────────── */
+  [data-condition="storm"] .weather-widget,
+  .weather-widget[data-condition="storm"] {
+    animation: storm-bg-pulse 2s infinite;
+  }
+
+  @keyframes storm-bg-pulse {
+    0%,100% { filter: brightness(1); }
+    50%      { filter: brightness(1.25); }
+  }
+
+  /* ── Page-level alert (storm + tornado) ─────────────────────────────── */
+  body.weather-alert-active .navbar {
+    box-shadow: 0 0 22px rgba(255, 0, 0, 0.45) !important;
+    border-bottom: 1px solid rgba(255,0,0,0.3) !important;
+  }
+
+  /* ── Responsive tweaks ───────────────────────────────────────────────── */
+  @media (max-width: 576px) {
+    .weather-metrics { display: none !important; }
+    .weather-icon { font-size: 2.5rem; }
+    .weather-condition { font-size: 1.1rem; }
+  }
+
+  /* ── Sticky live stats bar ───────────────────────────────────────────────── */
+  .live-stats-bar {
+    position: sticky;
+    top: 56px;
+    z-index: 100;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 0.375rem 0.375rem 0 0;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.875rem;
+  }
+  .live-stat { display: inline-flex; align-items: center; }
+
+  /* ── Live search highlight ───────────────────────────────────────────────── */
+  .search-highlight {
+    background-color: rgba(255, 213, 0, 0.4);
+    border-radius: 2px;
+    padding: 0 1px;
+  }
+  [data-theme="dark"] .search-highlight {
+    background-color: rgba(255, 213, 0, 0.25);
+  }
+
+  /* ── Urgency filter active states ───────────────────────────────────────── */
+  #urgencyFilter .urgency-btn.active {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+
+  /* ── Batch toolbar ───────────────────────────────────────────────────────── */
+  .batch-toolbar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    background-color: #1a1e2e;
+    border-top: 2px solid #0d6efd;
+    color: #e6edf3;
+    padding: 0.75rem 1.5rem;
+    transform: translateY(100%);
+    transition: transform 0.25s ease;
+  }
+  .batch-toolbar.visible {
+    transform: translateY(0);
+  }
+  [data-theme="light"] .batch-toolbar {
+    background-color: #212529;
+  }
+</style>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── Gather DOM references ────────────────────────────────────────────── */
+  const searchInput     = document.getElementById('liveSearch');
+  const clearBtn        = document.getElementById('clearSearch');
+  const materialSelect  = document.getElementById('materialFilter');
+  const urgencyBtns     = document.querySelectorAll('.urgency-btn');
+  const rows            = document.querySelectorAll('tr.inventory-row');
+  const visibleCount    = document.getElementById('visibleCount');
+  const visibleUnits    = document.getElementById('visibleUnits');
+  const visibleLowStock = document.getElementById('visibleLowStock');
+  const filterLabel     = document.getElementById('filterActiveLabel');
+  const noResults       = document.getElementById('noResultsRow');
+  const clearAll        = document.getElementById('clearAllFilters');
+
+  /* State */
+  let activeUrgency = '';
+  let searchTerm    = '';
+  let materialVal   = materialSelect ? materialSelect.value : '';
+
+  /* ── Core filter function ─────────────────────────────────────────────── */
+  function applyFilters() {
+    let shown = 0, units = 0, lowStock = 0;
+
+    rows.forEach(function (row) {
+      const drawer   = (row.dataset.drawer   || '').toLowerCase();
+      const material = (row.dataset.material || '').toLowerCase();
+      const pMin     = parseFloat(row.dataset.powerMin);
+      const pMax     = parseFloat(row.dataset.powerMax);
+      const qty      = parseInt(row.dataset.quantity, 10);
+      const urgency  = (row.dataset.urgency  || '');
+      const isLow    = row.dataset.lowStock === '1';
+
+      const powerStr = (isNaN(pMin) ? '' : pMin.toFixed(2)) + ' to ' +
+                       (isNaN(pMax) ? '' : pMax.toFixed(2));
+      const haystack = drawer + ' ' + material + ' ' + powerStr;
+
+      const textOk     = !searchTerm || haystack.includes(searchTerm);
+      const materialOk = !materialVal || material === materialVal.toLowerCase();
+      const urgencyOk  = !activeUrgency || urgency === activeUrgency;
+
+      const visible = textOk && materialOk && urgencyOk;
+      row.style.display = visible ? '' : 'none';
+
+      if (visible) {
+        shown++;
+        units    += (isNaN(qty) ? 0 : qty);
+        lowStock += isLow ? 1 : 0;
+      }
+    });
+
+    /* Update live stats */
+    visibleCount.textContent    = shown;
+    visibleUnits.textContent    = units;
+    visibleLowStock.textContent = lowStock;
+
+    /* Filter active indicator */
+    const anyFilter = searchTerm || materialVal || activeUrgency;
+    filterLabel.classList.toggle('d-none', !anyFilter);
+
+    /* No results state */
+    if (noResults) noResults.classList.toggle('d-none', shown > 0);
+
+    /* Deselect hidden rows so they are not included in batch ops */
+    rows.forEach(function (row) {
+      if (row.style.display === 'none') {
+        const cb = row.querySelector('.row-checkbox');
+        if (cb && cb.checked) {
+          cb.checked = false;
+          selectedIds.delete(parseInt(cb.dataset.id, 10));
+        }
+      }
+    });
+    updateBatchToolbar();
+  }
+
+  /* ── Text search with 150ms debounce ─────────────────────────────────── */
+  var searchTimer = null;
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        searchTerm = searchInput.value.trim().toLowerCase();
+        clearBtn.classList.toggle('d-none', searchTerm === '');
+        applyFilters();
+      }, 150);
+    });
+  }
+
+  /* ── Clear search button ──────────────────────────────────────────────── */
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      searchInput.value = '';
+      searchTerm = '';
+      clearBtn.classList.add('d-none');
+      applyFilters();
+      searchInput.focus();
+    });
+  }
+
+  /* ── Material dropdown — intercept, filter in-page, no reload ────────── */
+  if (materialSelect) {
+    materialSelect.addEventListener('change', function () {
+      materialVal = materialSelect.value;
+      applyFilters();
+    });
+  }
+
+  /* ── Urgency quick-filter buttons ─────────────────────────────────────── */
+  urgencyBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      urgencyBtns.forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activeUrgency = btn.dataset.urgency || '';
+      applyFilters();
+    });
+  });
+
+  /* ── Clear all filters ────────────────────────────────────────────────── */
+  if (clearAll) {
+    clearAll.addEventListener('click', function () {
+      searchInput.value = '';
+      searchTerm = '';
+      materialVal = '';
+      activeUrgency = '';
+      if (materialSelect) materialSelect.value = '';
+      clearBtn.classList.add('d-none');
+      urgencyBtns.forEach(function (b) { b.classList.remove('active'); });
+      urgencyBtns[0] && urgencyBtns[0].classList.add('active');
+      applyFilters();
+    });
+  }
+
+  /* ── "/" shortcut focuses the live search bar ─────────────────────────── */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== searchInput) {
+      const tag = (document.activeElement || {}).tagName || '';
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag.toUpperCase())) return;
+      e.preventDefault();
+      searchInput && searchInput.focus();
+    }
+  }, true);
+
+
+  /* ═══════════════════════════════════════════════════════════════════════
+     BATCH OPERATIONS
+  ═══════════════════════════════════════════════════════════════════════ */
+  const selectedIds     = new Set();
+  const batchToolbar    = document.getElementById('batchToolbar');
+  const batchCount      = document.getElementById('batchCount');
+  const selectAll       = document.getElementById('selectAll');
+  const rowCheckboxes   = document.querySelectorAll('.row-checkbox');
+
+  function updateBatchToolbar() {
+    const n = selectedIds.size;
+    if (batchCount) batchCount.textContent = n;
+
+    const adjCount = document.getElementById('batchAdjustCount');
+    if (adjCount) adjCount.textContent = n;
+    const rcvCount = document.getElementById('batchReceiveCount');
+    if (rcvCount) rcvCount.textContent = n;
+
+    if (batchToolbar) {
+      if (n > 0) {
+        batchToolbar.classList.remove('d-none');
+        requestAnimationFrame(function () {
+          batchToolbar.classList.add('visible');
+        });
+      } else {
+        batchToolbar.classList.remove('visible');
+        setTimeout(function () {
+          if (selectedIds.size === 0) batchToolbar.classList.add('d-none');
+        }, 270);
+      }
+    }
+  }
+
+  /* Per-row checkboxes */
+  rowCheckboxes.forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      const id = parseInt(cb.dataset.id, 10);
+      if (cb.checked) {
+        selectedIds.add(id);
+      } else {
+        selectedIds.delete(id);
+      }
+      updateBatchToolbar();
+    });
+  });
+
+  /* Select-all checkbox — respects current filter */
+  if (selectAll) {
+    selectAll.addEventListener('change', function () {
+      rows.forEach(function (row) {
+        if (row.style.display === 'none') return;
+        const cb = row.querySelector('.row-checkbox');
+        if (!cb) return;
+        const id = parseInt(cb.dataset.id, 10);
+        cb.checked = selectAll.checked;
+        if (selectAll.checked) {
+          selectedIds.add(id);
+        } else {
+          selectedIds.delete(id);
+        }
+      });
+      updateBatchToolbar();
+    });
+  }
+
+  /* Clear selection button */
+  const clearSelectionBtn = document.getElementById('clearSelectionBtn');
+  if (clearSelectionBtn) {
+    clearSelectionBtn.addEventListener('click', function () {
+      selectedIds.clear();
+      rowCheckboxes.forEach(function (cb) { cb.checked = false; });
+      if (selectAll) selectAll.checked = false;
+      updateBatchToolbar();
+    });
+  }
+
+  /* ── Patch qty cells in DOM after a successful batch response ─────────── */
+  function patchQuantityCells(updatedList) {
+    updatedList.forEach(function (lens) {
+      const span = document.querySelector('.qty-cell[data-id="' + lens.id + '"]');
+      if (!span) return;
+      const isLow = lens.is_low_stock;
+      span.innerHTML = lens.quantity +
+        (isLow ? ' <i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Low stock"></i>' : '');
+      span.className = 'fw-bold qty-cell px-1' + (isLow ? ' text-danger' : '');
+
+      /* Update data attributes for subsequent filter recalculation */
+      const row = span.closest('tr.inventory-row');
+      if (row) {
+        row.dataset.quantity = lens.quantity;
+        row.dataset.lowStock = isLow ? '1' : '0';
+        row.classList.toggle('low-stock-row', isLow);
+      }
+    });
+    applyFilters();
+  }
+
+  function doPostForm(url, formData) {
+    return fetch(url, {
+      method: 'POST',
+      body: formData,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    }).then(function (r) { return r.json(); });
+  }
+
+  /* ── Batch Adjust ─────────────────────────────────────────────────────── */
+  const batchAdjustConfirm = document.getElementById('batchAdjustConfirm');
+  if (batchAdjustConfirm) {
+    batchAdjustConfirm.addEventListener('click', function () {
+      const delta = parseInt(document.getElementById('batchDelta').value, 10);
+      const note  = document.getElementById('batchAdjustNote').value.trim();
+      if (isNaN(delta) || delta === 0) {
+        alert('Please enter a non-zero delta.');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('lens_ids', Array.from(selectedIds).join(','));
+      fd.append('delta', delta);
+      fd.append('note', note);
+
+      batchAdjustConfirm.disabled = true;
+      doPostForm('/batch/adjust', fd)
+        .then(function (data) {
+          batchAdjustConfirm.disabled = false;
+          if (data.success) {
+            patchQuantityCells(data.updated);
+            bootstrap.Modal.getInstance(
+              document.getElementById('batchAdjustModal')
+            ).hide();
+          } else {
+            alert('Error: ' + (data.error || 'Unknown error'));
+          }
+        })
+        .catch(function () {
+          batchAdjustConfirm.disabled = false;
+          alert('Request failed. Please try again.');
+        });
+    });
+  }
+
+  /* ── Batch Receive ────────────────────────────────────────────────────── */
+  const batchReceiveConfirm = document.getElementById('batchReceiveConfirm');
+  if (batchReceiveConfirm) {
+    batchReceiveConfirm.addEventListener('click', function () {
+      const qty  = parseInt(document.getElementById('batchReceiveQty').value, 10);
+      const note = document.getElementById('batchReceiveNote').value.trim();
+      if (isNaN(qty) || qty < 1) {
+        alert('Please enter a quantity of at least 1.');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('lens_ids', Array.from(selectedIds).join(','));
+      fd.append('quantity', qty);
+      fd.append('note', note);
+
+      batchReceiveConfirm.disabled = true;
+      doPostForm('/batch/receive', fd)
+        .then(function (data) {
+          batchReceiveConfirm.disabled = false;
+          if (data.success) {
+            patchQuantityCells(data.updated);
+            bootstrap.Modal.getInstance(
+              document.getElementById('batchReceiveModal')
+            ).hide();
+          } else {
+            alert('Error: ' + (data.error || 'Unknown error'));
+          }
+        })
+        .catch(function () {
+          batchReceiveConfirm.disabled = false;
+          alert('Request failed. Please try again.');
+        });
+    });
+  }
+
+  /* ── Batch Export ─────────────────────────────────────────────────────── */
+  const batchExportBtn = document.getElementById('batchExportBtn');
+  if (batchExportBtn) {
+    batchExportBtn.addEventListener('click', function () {
+      if (selectedIds.size === 0) return;
+      const ids = Array.from(selectedIds).join(',');
+      window.location.href = '/batch/export?ids=' + encodeURIComponent(ids);
+    });
+  }
+
+  /* Run once on load to sync any server-side material filter */
+  applyFilters();
+})();
+</script>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     INVENTORY WEATHER SYSTEM — JavaScript
+═══════════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+  'use strict';
+
+  var GRADIENTS = {
+    clear:         'linear-gradient(135deg, #0f2027, #203a43, #2c5364)',
+    partly_cloudy: 'linear-gradient(135deg, #141e30, #243b55)',
+    overcast:      'linear-gradient(135deg, #1c1c1c, #2d2d2d, #1c1c1c)',
+    rainy:         'linear-gradient(135deg, #0f0c29, #302b63, #24243e)',
+    storm:         'linear-gradient(135deg, #0d0d0d, #3d0000, #0d0d0d)',
+    tornado:       'linear-gradient(135deg, #200000, #400000, #200000)',
+  };
+
+  var ICONS = {
+    clear:         '\u2600\uFE0F',
+    partly_cloudy: '\u26C5',
+    overcast:      '\uD83C\uDF25\uFE0F',
+    rainy:         '\uD83C\uDF27\uFE0F',
+    storm:         '\u26C8\uFE0F',
+    tornado:       '\uD83C\uDF2A\uFE0F',
+  };
+
+  function loadWeather() {
+    fetch('/api/weather-status')
+      .then(function (r) { return r.json(); })
+      .then(function (w) { renderWeather(w); })
+      .catch(function () {
+        // silently fail — widget just keeps previous state
+      });
+  }
+
+  function renderWeather(w) {
+    var widget = document.getElementById('weatherWidget');
+    if (!widget) return;
+
+    var grad = GRADIENTS[w.condition] || GRADIENTS.overcast;
+    var icon = ICONS[w.condition] || '\u26C5';
+    var scoreColor = w.score > 70 ? '#00ff88' : (w.score > 40 ? '#ffaa00' : '#ff3333');
+
+    // Smooth background transition is handled by CSS transition:background 2s
+    widget.style.background = grad;
+    widget.setAttribute('data-condition', w.condition);
+
+    widget.innerHTML = [
+      '<div class="weather-inner d-flex align-items-center gap-4 p-4">',
+      '  <div class="weather-icon-wrapper">',
+      '    <div class="weather-icon" id="weatherIcon">' + icon + '</div>',
+      '  </div>',
+      '  <div class="weather-main flex-grow-1">',
+      '    <div class="weather-condition">' + escHtml(w.label) + '</div>',
+      '    <div class="weather-description">' + escHtml(w.description) + '</div>',
+      '    <div style="margin-top:6px;font-size:0.7rem;color:rgba(255,255,255,0.35);">',
+      '      <span title="Critical SKUs" style="color:#ff5555;">\u2022 ' + w.stats.critical_count + ' critical</span>',
+      '      &nbsp;<span title="Warning SKUs" style="color:#ffaa33;">\u2022 ' + w.stats.warning_count + ' warning</span>',
+      '      &nbsp;<span title="Healthy SKUs" style="color:#44ff88;">\u2022 ' + w.stats.healthy_count + ' healthy</span>',
+      '      &nbsp;<span style="color:rgba(255,255,255,0.35);">\u2022 ' + w.stats.rush_jobs + ' rush job' + (w.stats.rush_jobs !== 1 ? 's' : '') + '</span>',
+      '    </div>',
+      '  </div>',
+      '  <div class="weather-metrics d-flex gap-3">',
+      '    <div class="weather-metric">',
+      '      <div class="metric-value">' + escHtml(w.temp) + '</div>',
+      '      <div class="metric-label">Throughput</div>',
+      '    </div>',
+      '    <div class="weather-metric">',
+      '      <div class="metric-value">' + escHtml(w.humidity) + '</div>',
+      '      <div class="metric-label">Waste Rate</div>',
+      '    </div>',
+      '    <div class="weather-metric">',
+      '      <div class="metric-value">' + escHtml(w.wind) + '</div>',
+      '      <div class="metric-label">Stock Velocity</div>',
+      '    </div>',
+      '  </div>',
+      '  <div class="weather-score-circle">',
+      '    <svg viewBox="0 0 36 36" width="80" height="80">',
+      '      <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"',
+      '            fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="2"/>',
+      '      <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"',
+      '            fill="none" stroke="' + scoreColor + '" stroke-width="2"',
+      '            stroke-dasharray="' + w.score + ', 100" stroke-linecap="round"/>',
+      '      <text x="18" y="20.5" text-anchor="middle" fill="white" font-size="8" font-weight="bold">' + w.score + '</text>',
+      '    </svg>',
+      '    <div style="text-align:center;font-size:0.62rem;color:#888;margin-top:-6px;letter-spacing:1px;">HEALTH</div>',
+      '  </div>',
+      '</div>',
+      '<div id="weatherParticles" class="weather-particles"></div>',
+    ].join('\n');
+
+    addWeatherParticles(w.condition);
+
+    // Page-level alert class for storm / tornado
+    if (w.condition === 'tornado' || w.condition === 'storm') {
+      document.body.classList.add('weather-alert-active');
+    } else {
+      document.body.classList.remove('weather-alert-active');
+    }
+  }
+
+  function addWeatherParticles(condition) {
+    var container = document.getElementById('weatherParticles');
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (condition === 'rainy' || condition === 'storm') {
+      var count = condition === 'storm' ? 55 : 38;
+      for (var i = 0; i < count; i++) {
+        var drop = document.createElement('div');
+        drop.className = 'rain-drop';
+        var dur  = (0.45 + Math.random() * 0.75).toFixed(2);
+        var del  = (Math.random() * 2).toFixed(2);
+        drop.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;'
+          + 'animation-duration:' + dur + 's;'
+          + 'animation-delay:' + del + 's;';
+        container.appendChild(drop);
+      }
+
+      // Lightning flash for storm
+      if (condition === 'storm') {
+        var lightningTimer = setInterval(function () {
+          var c = document.getElementById('weatherParticles');
+          if (!c) { clearInterval(lightningTimer); return; }
+          if (Math.random() < 0.12) {
+            c.style.background = 'rgba(255,255,255,0.09)';
+            setTimeout(function () {
+              var cc = document.getElementById('weatherParticles');
+              if (cc) cc.style.background = '';
+            }, 90);
+          }
+        }, 500);
+      }
+
+    } else if (condition === 'clear') {
+      for (var j = 0; j < 22; j++) {
+        var spark = document.createElement('div');
+        spark.className = 'sparkle';
+        spark.style.cssText = 'left:' + (Math.random() * 96).toFixed(1) + '%;'
+          + 'top:' + (Math.random() * 96).toFixed(1) + '%;'
+          + 'animation-delay:' + (Math.random() * 3).toFixed(2) + 's;'
+          + 'animation-duration:' + (2 + Math.random() * 2).toFixed(2) + 's;';
+        container.appendChild(spark);
+      }
+
+    } else if (condition === 'tornado') {
+      var dotCount = 32;
+      for (var k = 0; k < dotCount; k++) {
+        var dot = document.createElement('div');
+        dot.className = 'tornado-dot';
+        var angle  = ((k / dotCount) * 360).toFixed(1);
+        var radius = (18 + k * 0.9).toFixed(1) + 'px';
+        var speed  = (0.4 + k * 0.018).toFixed(3) + 's';
+        dot.style.cssText = '--start-angle:' + angle + 'deg;'
+          + '--radius:' + radius + ';'
+          + 'animation-duration:' + speed + ';'
+          + 'animation-delay:' + (k * 0.025).toFixed(3) + 's;';
+        container.appendChild(dot);
+      }
+
+    } else if (condition === 'overcast' || condition === 'partly_cloudy') {
+      // Slowly drifting cloud puffs
+      var puffCount = condition === 'partly_cloudy' ? 4 : 6;
+      for (var p = 0; p < puffCount; p++) {
+        var puff = document.createElement('div');
+        puff.className = 'cloud-puff';
+        var size = 30 + Math.random() * 50;
+        puff.style.cssText = 'width:' + size + 'px;'
+          + 'height:' + (size * 0.6).toFixed(0) + 'px;'
+          + 'top:' + (5 + Math.random() * 80).toFixed(1) + '%;'
+          + 'animation-duration:' + (12 + Math.random() * 18).toFixed(1) + 's;'
+          + 'animation-delay:-' + (Math.random() * 15).toFixed(1) + 's;';
+        container.appendChild(puff);
+      }
+    }
+  }
+
+  function escHtml(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    loadWeather();
+    setInterval(loadWeather, 60000);
+  });
+}());
+</script>
+
+<!-- ── DARK MATTER WIDGET JAVASCRIPT ────────────────────────────────────── -->
+<script>
+(function () {
+  'use strict';
+
+  var dmLoaded = false;
+
+  async function loadDarkMatter() {
+    try {
+      const res = await fetch('/api/dark-matter');
+      const d = await res.json();
+
+      const countEl = document.getElementById('dmUnitsCount');
+      if (!countEl) return;
+      countEl.textContent = d.total_units_incoming + ' units';
+      if (d.critical_incoming > 0) {
+        countEl.innerHTML += ' <span class="badge bg-warning text-dark">' + d.critical_incoming + ' CRITICAL</span>';
+      }
+
+      if (d.total_units_incoming === 0) {
+        document.getElementById('darkMatterContent').innerHTML =
+          '<p class="text-muted text-center py-2">No orders currently in transit.</p>';
+        dmLoaded = true;
+        return;
+      }
+
+      const rows = d.dark_matter.map(function (item) {
+        const critBadge = item.is_critical ? ' <span class="badge bg-danger">EMPTY</span>' : '';
+        const expectedDate = item.expected_date
+          ? new Date(item.expected_date).toLocaleDateString()
+          : '&mdash;';
+        const daysLabel = item.days_until !== null
+          ? '<br><span style="font-size:0.7rem;color:#888;">' + item.days_until + 'd</span>'
+          : '';
+        return '<tr class="' + (item.is_critical ? 'table-warning' : '') + '">' +
+          '<td><code>' + escDm(item.drawer) + '</code></td>' +
+          '<td><small>' + escDm(item.material) + '</small></td>' +
+          '<td><small>' + escDm(item.power_min) + '/' + escDm(item.power_max) + '</small></td>' +
+          '<td>' + item.current_stock + critBadge + '</td>' +
+          '<td style="color:#a78bfa;font-weight:bold;">+' + item.units_incoming + '</td>' +
+          '<td style="color:#00ff88;">' + item.stock_after_receipt + '</td>' +
+          '<td><small>' + escDm(item.supplier) + '</small></td>' +
+          '<td><small>' + expectedDate + daysLabel + '</small></td>' +
+          '</tr>';
+      }).join('');
+
+      document.getElementById('darkMatterContent').innerHTML =
+        '<div class="table-responsive">' +
+        '<table class="table table-sm mb-0">' +
+        '<thead><tr>' +
+        '<th>Drawer</th><th>Material</th><th>Power</th>' +
+        '<th>Current</th><th>Incoming</th><th>After Receipt</th>' +
+        '<th>Supplier</th><th>Expected</th>' +
+        '</tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+        '</table></div>';
+
+      dmLoaded = true;
+    } catch (err) {
+      console.error('Dark matter fetch failed:', err);
+      document.getElementById('darkMatterContent').innerHTML =
+        '<p class="text-muted text-center py-2">Could not load transit data.</p>';
+    }
+  }
+
+  function escDm(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  window.toggleDarkMatter = function () {
+    const body = document.getElementById('darkMatterBody');
+    const chevron = document.getElementById('dmChevron');
+    if (!body) return;
+    if (body.style.display === 'none') {
+      body.style.display = 'block';
+      chevron.textContent = '\u25B2';
+      if (!dmLoaded) loadDarkMatter();
+    } else {
+      body.style.display = 'none';
+      chevron.textContent = '\u25BC';
+    }
+  };
+
+  // On page load: just fetch the count to populate the header
+  document.addEventListener('DOMContentLoaded', function () {
+    fetch('/api/dark-matter')
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        const countEl = document.getElementById('dmUnitsCount');
+        if (!countEl) return;
+        countEl.textContent = d.total_units_incoming + ' units';
+        if (d.critical_incoming > 0) {
+          countEl.innerHTML += ' <span class="badge bg-warning text-dark">' + d.critical_incoming + ' CRITICAL</span>';
+        }
+      })
+      .catch(function () {
+        const countEl = document.getElementById('dmUnitsCount');
+        if (countEl) countEl.textContent = '—';
+      });
+  });
+}());
+</script>
+
+<!-- ── WARP DRIVE FLOATING BUTTON ───────────────────────────────────────── -->
+<div style="position:fixed; bottom:20px; right:90px; z-index:1000;">
+  <button id="warpDriveBtn" class="warp-engage-btn" onclick="engageWarpDrive()"
+          title="Auto-draft POs for all low-stock items">
+    &#128640; WARP DRIVE REORDER
+  </button>
+</div>
+
+<!-- ── DNA MINI-BARCODE RENDERER ────────────────────────────────────────── -->
+<script>
+(function () {
+  'use strict';
+
+  function generateLensDNA(canvas, lens) {
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    var materialColors = {
+      'CR-39':         '#3B82F6',
+      'Polycarbonate': '#10B981',
+      'Trivex':        '#8B5CF6',
+      'Hi-Index 1.60': '#F59E0B',
+      'Hi-Index 1.67': '#EF4444',
+      'Hi-Index 1.74': '#F97316'
+    };
+
+    var bands = [];
+
+    // Band 1: Material (30%)
+    var matColor = materialColors[lens.material] || '#888888';
+    bands.push({ x: 0,        w: W * 0.30,  color: matColor,                          alpha: 0.9  });
+
+    // Band 2: Thin separator
+    bands.push({ x: W * 0.30, w: 2,         color: '#ffffff',                          alpha: 0.3  });
+
+    // Band 3: Base curve (15%) — hue maps 4-12 BC → 0-180
+    var bcHue = ((lens.base_curve || 6) - 4) / 8 * 180;
+    bands.push({ x: W * 0.302, w: W * 0.15, color: 'hsl(' + bcHue + ',80%,55%)',       alpha: 0.85 });
+
+    // Band 4: Power range (20%)
+    var centerPower = ((lens.power_min || 0) + (lens.power_max || 0)) / 2;
+    var powerColor;
+    if      (centerPower < -2) powerColor = '#1E40AF';
+    else if (centerPower <  0) powerColor = '#60A5FA';
+    else if (centerPower === 0) powerColor = '#F3F4F6';
+    else if (centerPower <  2) powerColor = '#FCD34D';
+    else                        powerColor = '#DC2626';
+    bands.push({ x: W * 0.455, w: W * 0.20, color: powerColor,                         alpha: 0.85 });
+
+    // Band 5: Separator
+    bands.push({ x: W * 0.657, w: 2,         color: '#ffffff',                          alpha: 0.3  });
+
+    // Band 6: Diameter (10%)
+    var diamNorm  = Math.min(Math.max((lens.diameter || 65) - 55, 0) / 30, 1);
+    var diamColor = 'hsl(' + (200 + diamNorm * 60) + ',70%,50%)';
+    bands.push({ x: W * 0.66,  w: W * 0.10, color: diamColor,                          alpha: 0.8  });
+
+    // Band 7: Stock health (remaining)
+    var stockPct   = lens.quantity / Math.max(lens.reorder_point * 2, 1);
+    var healthColor = stockPct >= 1 ? '#00ff88' : stockPct >= 0.5 ? '#ffd700' : '#ff3333';
+    bands.push({ x: W * 0.762, w: W * 0.238, color: healthColor,                       alpha: 0.9  });
+
+    // Draw bands
+    bands.forEach(function (b) {
+      ctx.globalAlpha = b.alpha;
+      ctx.fillStyle   = b.color;
+      ctx.fillRect(b.x, 0, b.w, H);
+    });
+
+    // Noise texture
+    ctx.globalAlpha = 0.06;
+    for (var x = 0; x < W; x += 3) {
+      for (var y = 0; y < H; y += 3) {
+        if (Math.random() > 0.5) {
+          ctx.fillStyle = Math.random() > 0.5 ? '#ffffff' : '#000000';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+
+    // Vertical barcode lines
+    ctx.globalAlpha  = 0.15;
+    ctx.strokeStyle  = '#000000';
+    ctx.lineWidth    = 1;
+    for (var lx = 0; lx < W; lx += 8) {
+      if (Math.random() > 0.6) {
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, H);
+        ctx.stroke();
+      }
+    }
+
+    // Lens-type overlay
+    if (lens.lens_type === 'bifocal') {
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle   = '#ffffff';
+      for (var bx = 0; bx < W; bx += 6) {
+        ctx.fillRect(bx, H / 2, 3, H / 2);
+      }
+    } else if (lens.lens_type === 'progressive') {
+      ctx.globalAlpha = 0.15;
+      var grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, 'rgba(255,255,255,0.3)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.globalAlpha = 1.0;
+  }
+
+  function renderMiniDNA() {
+    document.querySelectorAll('canvas.dna-barcode-mini').forEach(function (canvas) {
+      var lens = {
+        material:      canvas.dataset.material,
+        base_curve:    parseFloat(canvas.dataset.baseCurve),
+        power_min:     parseFloat(canvas.dataset.powerMin),
+        power_max:     parseFloat(canvas.dataset.powerMax),
+        diameter:      parseFloat(canvas.dataset.diameter),
+        quantity:      parseInt(canvas.dataset.quantity,  10),
+        reorder_point: parseInt(canvas.dataset.reorder,   10),
+        lens_type:     canvas.dataset.lensType
+      };
+      generateLensDNA(canvas, lens);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', renderMiniDNA);
+}());
+</script>
+
+<!-- ── GLITCH EFFECT: ZERO STOCK ROWS ────────────────────────────────────── -->
+<style>
+@keyframes glitch-anim1 {
+  0%, 100% { clip-path: inset(0 0 95% 0); transform: translateX(-3px); }
+  20% { clip-path: inset(20% 0 60% 0); transform: translateX(3px); }
+  40% { clip-path: inset(50% 0 30% 0); transform: translateX(-2px); }
+  60% { clip-path: inset(80% 0 5% 0); transform: translateX(4px); }
+  80% { clip-path: inset(10% 0 85% 0); transform: translateX(-1px); }
+}
+@keyframes glitch-anim2 {
+  0%, 100% { clip-path: inset(5% 0 90% 0); transform: translateX(3px); color: #ff0000; }
+  25% { clip-path: inset(30% 0 55% 0); transform: translateX(-4px); color: #00ffff; }
+  50% { clip-path: inset(65% 0 20% 0); transform: translateX(2px); color: #ff00ff; }
+  75% { clip-path: inset(45% 0 40% 0); transform: translateX(-3px); color: #ff0000; }
+}
+@keyframes text-flicker {
+  0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 1; }
+  20%, 22%, 24%, 55% { opacity: 0.4; }
+}
+
+tr.glitch-row {
+  position: relative;
+  animation: text-flicker 4s infinite;
+}
+tr.glitch-row td {
+  background: rgba(255, 0, 0, 0.05) !important;
+  color: #ff6666 !important;
+  border-color: rgba(255,0,0,0.2) !important;
+}
+tr.glitch-row::before,
+tr.glitch-row::after {
+  content: attr(data-glitch-text);
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+tr.glitch-row::before {
+  animation: glitch-anim1 3s infinite linear;
+  color: #ff0000;
+  opacity: 0.6;
+}
+tr.glitch-row::after {
+  animation: glitch-anim2 2.5s infinite linear;
+  color: #00ffff;
+  opacity: 0.4;
+}
+
+.zero-qty-badge {
+  background: transparent !important;
+  color: #ff3333 !important;
+  border: 1px solid #ff3333 !important;
+  animation: zero-pulse 1s ease-in-out infinite;
+  font-family: monospace;
+}
+@keyframes zero-pulse {
+  0%,100% { box-shadow: 0 0 4px rgba(255,0,0,0.4); }
+  50% { box-shadow: 0 0 12px rgba(255,0,0,0.8); }
+}
+
+.critical-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  background: rgba(255,0,0,0.1);
+  border: 1px solid #ff3333;
+  border-radius: 3px;
+  color: #ff3333;
+  font-size: 0.65rem;
+  font-weight: bold;
+  letter-spacing: 2px;
+  animation: zero-pulse 1s ease-in-out infinite;
+}
+
+/* Scanline overlay for zero-qty rows */
+tr.glitch-row td:first-child {
+  position: relative;
+}
+tr.glitch-row td:first-child::after {
+  content: '\26A0 CRITICAL';
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  font-size: 0.6rem;
+  color: #ff0000;
+  letter-spacing: 2px;
+  animation: text-flicker 2s infinite;
+  pointer-events: none;
+}
+</style>
+
+<script>
+(function () {
+  function applyGlitchEffects() {
+    document.querySelectorAll('tr.inventory-row').forEach(function (row) {
+      var qty = parseInt(row.dataset.quantity || '1', 10);
+      if (qty === 0) {
+        row.classList.add('glitch-row');
+        var badge = row.querySelector('.badge');
+        if (badge) badge.classList.add('zero-qty-badge');
+      } else {
+        row.classList.remove('glitch-row');
+        var badge = row.querySelector('.badge');
+        if (badge) badge.classList.remove('zero-qty-badge');
+      }
+    });
+  }
+
+  function checkCriticalAlert() {
+    var zeroRows = document.querySelectorAll('tr.glitch-row').length;
+    var alertEl = document.getElementById('criticalAlert');
+    var countEl = document.getElementById('criticalCount');
+    if (countEl) countEl.textContent = zeroRows;
+    if (alertEl) alertEl.style.display = zeroRows > 0 ? 'flex' : 'none';
+  }
+
+  function runGlitch() {
+    applyGlitchEffects();
+    checkCriticalAlert();
+  }
+
+  document.addEventListener('DOMContentLoaded', runGlitch);
+}());
+</script>
 {% endblock %}

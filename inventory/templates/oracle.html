@@ -1,0 +1,558 @@
+{% extends "base.html" %}
+{% block title %}Inventory Oracle{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Oracle Page Styles ───────────────────────────────────────────────────── */
+  .oracle-page {
+    min-height: calc(100vh - 140px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 3rem;
+  }
+
+  /* Header */
+  .oracle-header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+  }
+  .oracle-glyph {
+    font-size: 4rem;
+    line-height: 1;
+    display: block;
+    margin-bottom: 0.75rem;
+    filter: drop-shadow(0 0 24px rgba(168,85,247,0.6));
+    animation: oracle-float 3s ease-in-out infinite;
+  }
+  @keyframes oracle-float {
+    0%, 100% { transform: translateY(0); }
+    50%       { transform: translateY(-8px); }
+  }
+  .oracle-title {
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, #c084fc, #6e3fc8, #a855f7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 0;
+  }
+  .oracle-subtitle {
+    color: #7c3aed;
+    font-size: 0.82rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* Search bar */
+  .oracle-search-wrap {
+    width: 100%;
+    max-width: 680px;
+    position: relative;
+    margin-bottom: 1.5rem;
+  }
+  .oracle-search-input {
+    width: 100%;
+    background: #0f0f1a;
+    border: 2px solid #6e3fc8;
+    border-radius: 14px;
+    padding: 16px 60px 16px 20px;
+    color: #e2d9f3;
+    font-size: 1rem;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .oracle-search-input:focus {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 3px rgba(168,85,247,0.2);
+  }
+  .oracle-search-input::placeholder { color: #5b2b8e; }
+  .oracle-search-btn {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: linear-gradient(135deg, #6e3fc8, #a855f7);
+    border: none;
+    border-radius: 10px;
+    width: 40px;
+    height: 40px;
+    color: white;
+    font-size: 1.1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s;
+  }
+  .oracle-search-btn:hover { opacity: 0.85; }
+
+  /* Quick tiles */
+  .oracle-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    max-width: 680px;
+    width: 100%;
+    margin-bottom: 2.5rem;
+  }
+  .oracle-tile {
+    background: #0f0f1a;
+    border: 1px solid #3d2b6e;
+    border-radius: 12px;
+    padding: 10px 18px;
+    color: #a855f7;
+    font-size: 0.83rem;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s, color 0.2s;
+    white-space: nowrap;
+  }
+  .oracle-tile:hover {
+    border-color: #a855f7;
+    background: #1a0a3e;
+    color: #c084fc;
+  }
+  .oracle-tile .tile-icon { margin-right: 5px; }
+
+  /* Typing indicator */
+  .oracle-typing-indicator {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    color: #6e3fc8;
+    font-size: 0.8rem;
+    font-style: italic;
+    border-top: 1px solid #1a0a3e;
+  }
+  .oracle-typing-indicator.visible { display: flex; }
+  .oracle-typing-dot {
+    width: 7px; height: 7px;
+    background: #a855f7;
+    border-radius: 50%;
+    animation: oracle-dot-bounce 1.4s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  .oracle-typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .oracle-typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  /* Highlighted numbers and material names in responses */
+  .oracle-num   { color: #22d3ee; font-weight: 700; }
+  .oracle-mat   { color: #fbbf24; font-weight: 600; }
+  .oracle-grade { color: #4ade80; font-weight: 900; font-size: 1.05em; }
+
+  /* Main layout: answer + history */
+  .oracle-main {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-start;
+  }
+
+  /* Answer panel */
+  .oracle-answer-panel {
+    flex: 1;
+    min-width: 0;
+    background: #0f0f1a;
+    border: 1px solid #6e3fc8;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 40px rgba(110,63,200,0.25);
+  }
+  .oracle-answer-header {
+    padding: 12px 18px;
+    background: linear-gradient(135deg, #1a0a3e, #2d1b69);
+    border-bottom: 1px solid #6e3fc8;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #a855f7;
+  }
+  .oracle-answer-body {
+    padding: 20px;
+    color: #d4c5f9;
+    font-size: 0.9rem;
+    line-height: 1.65;
+    min-height: 120px;
+  }
+  .oracle-answer-body.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #4a2880;
+    font-size: 0.85rem;
+    font-style: italic;
+  }
+  .oracle-answer-body strong { color: #c084fc; }
+  .oracle-answer-body .answer-confidence {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #2d1b69;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: #5b2b8e;
+  }
+  .oracle-answer-body .conf-bar-wrap {
+    flex: 1;
+    background: #1a0a3e;
+    border-radius: 4px;
+    height: 4px;
+    overflow: hidden;
+  }
+  .oracle-answer-body .conf-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #6e3fc8, #a855f7);
+    border-radius: 4px;
+    transition: width 0.6s ease;
+  }
+
+  /* Thinking dots */
+  @keyframes oracle-dot-bounce {
+    0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
+    40%            { transform: scale(1.1); opacity: 1;   }
+  }
+  .oracle-dot {
+    display: inline-block;
+    width: 9px; height: 9px;
+    background: #a855f7;
+    border-radius: 50%;
+    margin: 0 3px;
+    animation: oracle-dot-bounce 1.4s ease-in-out infinite;
+  }
+  .oracle-dot:nth-child(2) { animation-delay: 0.2s; }
+  .oracle-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  /* History sidebar */
+  .oracle-history {
+    width: 260px;
+    flex-shrink: 0;
+    background: #0f0f1a;
+    border: 1px solid #3d2b6e;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .oracle-history-header {
+    padding: 12px 16px;
+    background: #1a0a3e;
+    border-bottom: 1px solid #3d2b6e;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #6e3fc8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .oracle-history-list {
+    max-height: 400px;
+    overflow-y: auto;
+  }
+  .oracle-history-item {
+    padding: 10px 14px;
+    border-bottom: 1px solid #1a0a3e;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .oracle-history-item:hover { background: #1a0a3e; }
+  .oracle-history-item:last-child { border-bottom: none; }
+  .oracle-history-q {
+    color: #c084fc;
+    font-size: 0.79rem;
+    font-weight: 600;
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .oracle-history-a {
+    color: #5b2b8e;
+    font-size: 0.73rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .oracle-history-empty {
+    padding: 16px;
+    color: #3d2b6e;
+    font-size: 0.78rem;
+    font-style: italic;
+    text-align: center;
+  }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    .oracle-main { flex-direction: column; }
+    .oracle-history { width: 100%; }
+  }
+</style>
+
+<div class="oracle-page">
+
+  <!-- Header -->
+  <div class="oracle-header">
+    <span class="oracle-glyph">&#x1F52E;</span>
+    <h1 class="oracle-title">Ask the Oracle</h1>
+    <div class="oracle-subtitle">Inventory Intelligence Engine &bull; Expert System v2.0</div>
+  </div>
+
+  <!-- Search bar -->
+  <div class="oracle-search-wrap">
+    <input id="oraclePageInput" class="oracle-search-input"
+           type="text" placeholder="Ask anything about your inventory..."
+           onkeydown="if(event.key==='Enter') askOracle()">
+    <button class="oracle-search-btn" onclick="askOracle()">&#x2192;</button>
+  </div>
+
+  <!-- Quick tiles -->
+  <div class="oracle-tiles">
+    <button class="oracle-tile" onclick="askOracle('What should I order?')">
+      <span class="tile-icon">&#x1F4E6;</span>What should I order?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('What\'s burning fastest?')">
+      <span class="tile-icon">&#x1F525;</span>What's burning fastest?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('How long will our stock last?')">
+      <span class="tile-icon">&#x23F3;</span>How long will stock last?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('How many jobs are pending?')">
+      <span class="tile-icon">&#x1F4CB;</span>Jobs pending?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('Waste report this month')">
+      <span class="tile-icon">&#x267B;&#xFE0F;</span>Waste report
+    </button>
+    <button class="oracle-tile" onclick="askOracle('What\'s our overall health score?')">
+      <span class="tile-icon">&#x1F4CA;</span>Overall health score
+    </button>
+    <button class="oracle-tile" onclick="askOracle('How many units do we have?')">
+      <span class="tile-icon">&#x1F522;</span>Total stock count
+    </button>
+    <button class="oracle-tile" onclick="askOracle('What items are running out soon?')">
+      <span class="tile-icon">&#x26A0;&#xFE0F;</span>Running out soon?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('Which drawer has the most stock?')">
+      <span class="tile-icon">&#x1F5C4;&#xFE0F;</span>Most stocked drawer?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('Which material is wasted most?')">
+      <span class="tile-icon">&#x1F5D1;&#xFE0F;</span>Most wasted material?
+    </button>
+    <button class="oracle-tile" onclick="askOracle('Show me the oldest lenses')">
+      <span class="tile-icon">&#x1F4C5;</span>Oldest lenses
+    </button>
+    <button class="oracle-tile" onclick="askOracle('Who is the top technician?')">
+      <span class="tile-icon">&#x1F3C6;</span>Top technician
+    </button>
+  </div>
+
+  <!-- Main area -->
+  <div class="oracle-main">
+
+    <!-- Answer panel -->
+    <div class="oracle-answer-panel">
+      <div class="oracle-answer-header">
+        <span>&#x1F52E;</span>
+        <span id="oracleAnswerLabel">Oracle Response</span>
+      </div>
+      <!-- Typing indicator (shown while waiting for response) -->
+      <div class="oracle-typing-indicator" id="oracleTypingIndicator">
+        <span class="oracle-typing-dot"></span>
+        <span class="oracle-typing-dot"></span>
+        <span class="oracle-typing-dot"></span>
+        <span>The Oracle is consulting the data...</span>
+      </div>
+      <div class="oracle-answer-body empty" id="oracleAnswerBody">
+        Ask a question to receive insight from the Oracle...
+      </div>
+    </div>
+
+    <!-- History sidebar -->
+    <div class="oracle-history">
+      <div class="oracle-history-header">
+        <span>&#x1F4DC; Session History</span>
+        <button onclick="clearOracleHistory()"
+                style="background:none;border:none;color:#3d2b6e;cursor:pointer;font-size:0.75rem;padding:0;"
+                title="Clear history">Clear</button>
+      </div>
+      <div class="oracle-history-list" id="oraclePageHistory">
+        <div class="oracle-history-empty">No questions asked yet.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+var oraclePageHistory = [];
+
+function askOracle(text) {
+  var input = document.getElementById('oraclePageInput');
+  var question = (text !== undefined) ? text : (input ? input.value.trim() : '');
+  if (!question) return;
+  if (!text && input) input.value = '';
+
+  // Fill input so the user can see what was asked
+  if (text && input) input.value = text;
+
+  // Show question in label
+  var label = document.getElementById('oracleAnswerLabel');
+  if (label) label.textContent = question.length > 50 ? question.substring(0, 47) + '...' : question;
+
+  // Show typing indicator, clear body
+  var body = document.getElementById('oracleAnswerBody');
+  var typingEl = document.getElementById('oracleTypingIndicator');
+  body.classList.remove('empty');
+  body.innerHTML = '';
+  if (typingEl) typingEl.classList.add('visible');
+
+  fetch('/api/oracle/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: question }),
+  })
+  .then(function (r) { return r.json(); })
+  .then(function (data) {
+    if (typingEl) typingEl.classList.remove('visible');
+    renderOracleAnswer(body, data, question);
+    addToOracleHistory(question, data.answer);
+    // Clear input after successful response
+    if (input) input.value = '';
+  })
+  .catch(function () {
+    if (typingEl) typingEl.classList.remove('visible');
+    body.innerHTML = '<span style="color:#ff4757;">Error contacting the Oracle. Please try again.</span>';
+  });
+}
+
+function renderOracleAnswer(body, data, question) {
+  var html = formatOracleText(data.answer);
+
+  if (data.confidence > 0) {
+    var pct = Math.round(data.confidence * 100);
+    html += '<div class="answer-confidence">'
+      + '<span>Confidence: ' + pct + '%</span>'
+      + '<div class="conf-bar-wrap"><div class="conf-bar" style="width:' + pct + '%"></div></div>'
+      + '</div>';
+  }
+
+  if (data.suggestions && data.suggestions.length) {
+    html += '<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:6px;">';
+    data.suggestions.forEach(function (s) {
+      html += '<button onclick="askOracle(\'' + s.replace(/'/g, "\\'") + '\')" '
+        + 'style="background:#1a0a3e;border:1px solid #6e3fc8;color:#a855f7;border-radius:20px;'
+        + 'padding:4px 12px;font-size:0.75rem;cursor:pointer;font-family:inherit;'
+        + 'transition:background 0.15s;" '
+        + 'onmouseover="this.style.background=\'#2d1b69\'" '
+        + 'onmouseout="this.style.background=\'#1a0a3e\'">'
+        + escHtml(s) + '</button>';
+    });
+    html += '</div>';
+  }
+
+  body.classList.remove('empty');
+  body.innerHTML = html;
+}
+
+function formatOracleText(text) {
+  // Known lens materials to highlight in yellow
+  var MATERIALS = ['CR-39', 'CR39', 'Poly', 'Polycarbonate', 'Trivex', 'Hi-Index', 'High-Index', '1.67', '1.74'];
+
+  var safe = escHtml(text);
+
+  // Bold markers first (before other replacements)
+  safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+  // Highlight standalone numbers (quantities, percentages, days)
+  // Match numbers that are not part of a version string or coordinate
+  safe = safe.replace(/\b(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(units?|SKUs?|days?|%|jobs?|XP)\b/gi, function (m, num, unit) {
+    return '<span class="oracle-num">' + num + '</span> ' + unit;
+  });
+  // Highlight bare numbers preceded by colon or in bullet lists (e.g. "- Total: 42")
+  safe = safe.replace(/(:&nbsp;|\b)(\d{2,})\b(?!<\/span>)/g, function (m, prefix, num) {
+    return prefix + '<span class="oracle-num">' + num + '</span>';
+  });
+
+  // Highlight grade letters
+  safe = safe.replace(/Grade\s+([A-F])\b/g, function (m, grade) {
+    return 'Grade <span class="oracle-grade">' + grade + '</span>';
+  });
+
+  // Highlight material names
+  MATERIALS.forEach(function (mat) {
+    var escaped = mat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    safe = safe.replace(new RegExp('\\b' + escaped + '\\b', 'gi'), function (m) {
+      return '<span class="oracle-mat">' + m + '</span>';
+    });
+  });
+
+  safe = safe.replace(/\n/g, '<br>');
+  return safe;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function addToOracleHistory(question, answer) {
+  oraclePageHistory.unshift({ q: question, a: answer });
+  renderOracleHistory();
+}
+
+function renderOracleHistory() {
+  var el = document.getElementById('oraclePageHistory');
+  if (!oraclePageHistory.length) {
+    el.innerHTML = '<div class="oracle-history-empty">No questions asked yet.</div>';
+    return;
+  }
+  el.innerHTML = oraclePageHistory.map(function (item, i) {
+    var shortA = item.a.replace(/\*\*/g, '').replace(/\n/g, ' ').substring(0, 60) + '...';
+    return '<div class="oracle-history-item" onclick="replayHistory(' + i + ')">'
+      + '<div class="oracle-history-q">' + escHtml(item.q) + '</div>'
+      + '<div class="oracle-history-a">' + escHtml(shortA) + '</div>'
+      + '</div>';
+  }).join('');
+}
+
+function replayHistory(index) {
+  var item = oraclePageHistory[index];
+  if (!item) return;
+  var body = document.getElementById('oracleAnswerBody');
+  var label = document.getElementById('oracleAnswerLabel');
+  if (label) label.textContent = item.q.length > 50 ? item.q.substring(0, 47) + '...' : item.q;
+  body.classList.remove('empty');
+  body.innerHTML = formatOracleText(item.a);
+  var inp = document.getElementById('oraclePageInput');
+  if (inp) inp.value = item.q;
+}
+
+function clearOracleHistory() {
+  oraclePageHistory = [];
+  renderOracleHistory();
+  var body = document.getElementById('oracleAnswerBody');
+  body.classList.add('empty');
+  body.innerHTML = 'Ask a question to receive insight from the Oracle...';
+  var label = document.getElementById('oracleAnswerLabel');
+  if (label) label.textContent = 'Oracle Response';
+}
+
+// Auto-focus search on page load
+document.addEventListener('DOMContentLoaded', function () {
+  var inp = document.getElementById('oraclePageInput');
+  if (inp) inp.focus();
+});
+</script>
+{% endblock %}

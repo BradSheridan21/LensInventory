@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% block title %}Lens Constellation — OptiLab{% endblock %}
+{% block content %}
+<div class="constellation-page">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 style="background:linear-gradient(135deg,#ffd700,#ffffff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:900;">&#x2728; LENS CONSTELLATION MAP</h2>
+      <p class="text-muted">Every lens blank is a star. X-axis = base curve. Y-axis = power. Size = quantity. Color = material.</p>
+    </div>
+    <div class="d-flex gap-2">
+      <select id="highlightMaterial" class="form-select form-select-sm bg-dark text-white border-secondary" onchange="highlightMaterial()">
+        <option value="">All Materials</option>
+        <option value="CR-39">CR-39</option>
+        <option value="Polycarbonate">Polycarbonate</option>
+        <option value="Trivex">Trivex</option>
+        <option value="Hi-Index 1.60">Hi-Index 1.60</option>
+        <option value="Hi-Index 1.67">Hi-Index 1.67</option>
+        <option value="Hi-Index 1.74">Hi-Index 1.74</option>
+      </select>
+      <button class="btn btn-sm btn-outline-warning" onclick="resetZoom()">&#x1F3AF; Reset</button>
+    </div>
+  </div>
+
+  <!-- Legend -->
+  <div class="d-flex flex-wrap gap-3 mb-3" style="font-size:0.75rem;">
+    <span><span style="color:#3B82F6;">&#x25CF;</span> CR-39</span>
+    <span><span style="color:#10B981;">&#x25CF;</span> Poly</span>
+    <span><span style="color:#8B5CF6;">&#x25CF;</span> Trivex</span>
+    <span><span style="color:#F59E0B;">&#x25CF;</span> 1.60</span>
+    <span><span style="color:#EF4444;">&#x25CF;</span> 1.67</span>
+    <span><span style="color:#F97316;">&#x25CF;</span> 1.74</span>
+    <span class="ms-3"><span style="color:#ff3333;">&#x2736;</span> Low Stock</span>
+    <span><span style="color:#888;">&#x25CF;</span> Size = Quantity</span>
+  </div>
+
+  <div id="constellationContainer" style="background:#050510;border-radius:12px;border:1px solid rgba(255,255,255,0.05);position:relative;overflow:hidden;">
+    <svg id="constellationSVG" width="100%" height="600"></svg>
+    <div id="starTooltip" style="position:absolute;display:none;background:rgba(0,0,0,0.9);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:10px 14px;font-size:0.8rem;pointer-events:none;z-index:100;"></div>
+  </div>
+
+  <!-- Selected star details panel -->
+  <div id="starPanel" style="display:none;" class="card mt-3">
+    <div class="card-body">
+      <div id="starPanelContent"></div>
+    </div>
+  </div>
+</div>
+
+<style>
+.constellation-page { min-height: 100vh; }
+.star-circle { cursor: pointer; transition: r 0.2s; }
+.star-circle:hover { filter: brightness(2); }
+.star-label { fill: rgba(255,255,255,0.4); font-size: 9px; pointer-events: none; }
+.constellation-grid-line { stroke: rgba(255,255,255,0.05); }
+.axis-label { fill: rgba(255,255,255,0.3); font-size: 11px; }
+.constellation-title-axis { fill: rgba(255,255,255,0.4); font-size: 12px; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
+<script>
+let allStars = [];
+let svg, zoom, g;
+
+async function initConstellation() {
+  const res = await fetch('/api/constellation-data');
+  const data = await res.json();
+  allStars = data.stars;
+  drawConstellation(allStars);
+}
+
+const materialColors = {
+  'CR-39': '#3B82F6',
+  'Polycarbonate': '#10B981',
+  'Trivex': '#8B5CF6',
+  'Hi-Index 1.60': '#F59E0B',
+  'Hi-Index 1.67': '#EF4444',
+  'Hi-Index 1.74': '#F97316'
+};
+
+function drawConstellation(stars) {
+  const container = document.getElementById('constellationContainer');
+  const W = container.clientWidth || 900;
+  const H = 600;
+  const margin = { top: 40, right: 40, bottom: 60, left: 70 };
+
+  d3.select('#constellationSVG').selectAll('*').remove();
+
+  svg = d3.select('#constellationSVG')
+    .attr('width', W)
+    .attr('height', H);
+
+  // Add starfield background
+  for (let i = 0; i < 200; i++) {
+    svg.append('circle')
+      .attr('cx', Math.random() * W)
+      .attr('cy', Math.random() * H)
+      .attr('r', Math.random() * 1)
+      .attr('fill', 'white')
+      .attr('opacity', Math.random() * 0.5 + 0.1);
+  }
+
+  const xExtent = d3.extent(stars, d => d.base_curve);
+  const yExtent = d3.extent(stars, d => d.center_power);
+  const sizeExtent = d3.extent(stars, d => d.quantity);
+
+  const xScale = d3.scaleLinear()
+    .domain([xExtent[0] - 0.5, xExtent[1] + 0.5])
+    .range([margin.left, W - margin.right]);
+
+  const yScale = d3.scaleLinear()
+    .domain([yExtent[0] - 1, yExtent[1] + 1])
+    .range([H - margin.bottom, margin.top]);
+
+  const sizeScale = d3.scaleSqrt()
+    .domain([0, sizeExtent[1] || 10])
+    .range([3, 18]);
+
+  // Grid lines
+  const xTicks = xScale.ticks(8);
+  const yTicks = yScale.ticks(8);
+
+  g = svg.append('g').attr('class', 'main-group');
+
+  xTicks.forEach(t => {
+    g.append('line')
+      .attr('x1', xScale(t)).attr('y1', margin.top)
+      .attr('x2', xScale(t)).attr('y2', H - margin.bottom)
+      .attr('class', 'constellation-grid-line');
+    g.append('text')
+      .attr('x', xScale(t)).attr('y', H - margin.bottom + 18)
+      .attr('text-anchor', 'middle').attr('class', 'axis-label')
+      .text(t.toFixed(1));
+  });
+
+  yTicks.forEach(t => {
+    g.append('line')
+      .attr('x1', margin.left).attr('y1', yScale(t))
+      .attr('x2', W - margin.right).attr('y2', yScale(t))
+      .attr('class', 'constellation-grid-line');
+    g.append('text')
+      .attr('x', margin.left - 8).attr('y', yScale(t) + 4)
+      .attr('text-anchor', 'end').attr('class', 'axis-label')
+      .text(t > 0 ? '+' + t.toFixed(1) : t.toFixed(1));
+  });
+
+  // Zero power line
+  if (yExtent[0] < 0 && yExtent[1] > 0) {
+    g.append('line')
+      .attr('x1', margin.left).attr('y1', yScale(0))
+      .attr('x2', W - margin.right).attr('y2', yScale(0))
+      .attr('stroke', 'rgba(255,255,255,0.15)')
+      .attr('stroke-dasharray', '4,4');
+    g.append('text')
+      .attr('x', margin.left + 4).attr('y', yScale(0) - 4)
+      .attr('fill', 'rgba(255,255,255,0.3)').attr('font-size', '10')
+      .text('PLANO');
+  }
+
+  // Axis labels
+  svg.append('text')
+    .attr('x', W/2).attr('y', H - 8)
+    .attr('text-anchor', 'middle').attr('class', 'constellation-title-axis')
+    .text('BASE CURVE \u2192');
+
+  svg.append('text')
+    .attr('transform', `rotate(-90)`)
+    .attr('x', -H/2).attr('y', 18)
+    .attr('text-anchor', 'middle').attr('class', 'constellation-title-axis')
+    .text('\u2190 MINUS   POWER   PLUS \u2192');
+
+  // Draw stars (lens blanks)
+  const tooltip = document.getElementById('starTooltip');
+
+  stars.forEach(star => {
+    const cx = xScale(star.base_curve);
+    const cy = yScale(star.center_power);
+    const r = sizeScale(star.quantity);
+    const color = materialColors[star.material] || '#aaaaaa';
+    const isLow = star.is_low_stock || star.quantity === 0;
+
+    // Glow effect (outer glow circle)
+    g.append('circle')
+      .attr('cx', cx).attr('cy', cy).attr('r', r + 4)
+      .attr('fill', 'none')
+      .attr('stroke', color)
+      .attr('stroke-opacity', 0.2)
+      .attr('stroke-width', 3);
+
+    // Main star circle
+    const circle = g.append('circle')
+      .attr('cx', cx).attr('cy', cy).attr('r', r)
+      .attr('fill', color)
+      .attr('fill-opacity', isLow ? 0.5 : 0.85)
+      .attr('stroke', isLow ? '#ff3333' : color)
+      .attr('stroke-width', isLow ? 2 : 0.5)
+      .attr('stroke-opacity', 0.8)
+      .attr('class', 'star-circle')
+      .attr('data-id', star.id);
+
+    // Low stock warning ring
+    if (isLow) {
+      g.append('circle')
+        .attr('cx', cx).attr('cy', cy).attr('r', r + 6)
+        .attr('fill', 'none')
+        .attr('stroke', '#ff3333')
+        .attr('stroke-opacity', 0.4)
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '3,3');
+    }
+
+    // Drawer label
+    if (r > 8) {
+      g.append('text')
+        .attr('x', cx).attr('y', cy + r + 12)
+        .attr('text-anchor', 'middle')
+        .attr('class', 'star-label')
+        .text(star.drawer_location);
+    }
+
+    // Hover interactions
+    circle
+      .on('mouseover', function(event) {
+        d3.select(this).attr('r', r * 1.5).attr('fill-opacity', 1);
+        const healthPct = Math.round((star.quantity / Math.max(star.reorder_point * 2, 1)) * 100);
+        tooltip.style.display = 'block';
+        tooltip.style.left = (event.offsetX + 15) + 'px';
+        tooltip.style.top = (event.offsetY - 10) + 'px';
+        tooltip.innerHTML = `
+          <strong style="color:${color};">${star.drawer_location}</strong><br>
+          ${star.material}<br>
+          BC: ${star.base_curve} | Power: ${star.power_min} to ${star.power_max}<br>
+          Qty: <strong>${star.quantity}</strong> units | Health: ${healthPct}%
+          ${isLow ? '<br><span style="color:#ff3333;">\u26A0 LOW STOCK</span>' : ''}
+        `;
+      })
+      .on('mouseout', function() {
+        d3.select(this).attr('r', r).attr('fill-opacity', isLow ? 0.5 : 0.85);
+        tooltip.style.display = 'none';
+      })
+      .on('click', function() {
+        showStarPanel(star, color);
+      });
+  });
+
+  // Zoom behavior
+  zoom = d3.zoom()
+    .scaleExtent([0.5, 8])
+    .on('zoom', (event) => g.attr('transform', event.transform));
+  svg.call(zoom);
+}
+
+function highlightMaterial() {
+  const selected = document.getElementById('highlightMaterial').value;
+  d3.selectAll('.star-circle').each(function() {
+    const id = parseInt(d3.select(this).attr('data-id'));
+    const star = allStars.find(s => s.id === id);
+    if (!selected || !star || star.material === selected) {
+      d3.select(this).attr('opacity', 1);
+    } else {
+      d3.select(this).attr('opacity', 0.1);
+    }
+  });
+}
+
+function showStarPanel(star, color) {
+  const panel = document.getElementById('starPanel');
+  document.getElementById('starPanelContent').innerHTML = `
+    <div class="d-flex justify-content-between align-items-start">
+      <div>
+        <h5 style="color:${color};">&#x1F4CD; Drawer ${star.drawer_location}</h5>
+        <p class="mb-1">${star.material} | BC ${star.base_curve} | ${star.power_min} to ${star.power_max} | \u2300${star.diameter}mm</p>
+        <p class="mb-0 text-muted">${star.lens_type || 'Single Vision'}</p>
+      </div>
+      <div class="text-end">
+        <div class="fs-3 fw-bold" style="color:${star.quantity === 0 ? '#ff3333' : star.is_low_stock ? '#ffaa00' : '#00ff88'};">${star.quantity}</div>
+        <small class="text-muted">units in stock</small>
+      </div>
+    </div>
+    <div class="mt-2">
+      <a href="/history/${star.id}" class="btn btn-sm btn-outline-info me-2">View History</a>
+      <a href="/edit/${star.id}" class="btn btn-sm btn-outline-secondary">Edit</a>
+    </div>
+  `;
+  panel.style.display = 'block';
+}
+
+function resetZoom() {
+  svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+}
+
+document.addEventListener('DOMContentLoaded', initConstellation);
+</script>
+{% endblock %}

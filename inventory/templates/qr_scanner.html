@@ -1,0 +1,740 @@
+{% extends "base.html" %}
+{% block title %}QR Scanner — Hands-Free Inventory{% endblock %}
+
+{% block extra_head %}
+<script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+<style>
+.scanner-page {
+  background: #050810;
+  min-height: 100vh;
+  color: #e0e0ff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+}
+
+.scanner-title {
+  font-size: 32px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #06b6d4, #4f46e5);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.scanner-subtitle {
+  color: #4b5563;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 30px;
+  text-align: center;
+}
+
+.scanner-layout {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 24px;
+  width: 100%;
+  max-width: 1100px;
+}
+
+.video-container {
+  position: relative;
+  background: #000;
+  border: 2px solid rgba(6, 182, 212, 0.4);
+  border-radius: 16px;
+  overflow: hidden;
+  aspect-ratio: 4/3;
+}
+
+#scannerVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.scan-frame {
+  width: 200px;
+  height: 200px;
+  position: relative;
+}
+
+.scan-frame::before,
+.scan-frame::after,
+.scan-corner-br,
+.scan-corner-bl {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-color: #06b6d4;
+  border-style: solid;
+}
+
+.scan-frame::before { top: 0; left: 0; border-width: 3px 0 0 3px; }
+.scan-frame::after { top: 0; right: 0; border-width: 3px 3px 0 0; }
+.scan-corner-br { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
+.scan-corner-bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; }
+
+.scan-line {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #06b6d4, transparent);
+  animation: scan-sweep 2s ease-in-out infinite;
+  box-shadow: 0 0 8px rgba(6,182,212,0.8);
+}
+
+@keyframes scan-sweep {
+  0% { top: 10px; }
+  50% { top: calc(100% - 12px); }
+  100% { top: 10px; }
+}
+
+.scan-status {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.8);
+  color: #06b6d4;
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-family: 'Courier New', monospace;
+  white-space: nowrap;
+}
+
+.scan-success-flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(74, 222, 128, 0.3);
+  animation: success-flash 0.5s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes success-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* RIGHT PANEL */
+.scanner-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(6,182,212,0.2);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.panel-card-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #06b6d4;
+  margin-bottom: 12px;
+}
+
+/* SCANNED LENS CARD */
+.lens-result {
+  display: none;
+}
+
+.lens-result.show { display: block; }
+
+.lens-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: #e0e0ff;
+  margin-bottom: 4px;
+}
+
+.lens-detail {
+  font-size: 12px;
+  color: #6b7280;
+  margin-bottom: 12px;
+}
+
+.qty-display {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.qty-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.qty-btn.minus { background: #dc2626; color: #fff; }
+.qty-btn.plus { background: #16a34a; color: #fff; }
+.qty-btn:hover { transform: scale(1.1); box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+
+.qty-num {
+  font-size: 48px;
+  font-weight: 900;
+  color: #06b6d4;
+  text-align: center;
+  flex: 1;
+}
+
+.confirm-btn {
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  letter-spacing: 1px;
+  transition: all 0.2s;
+}
+
+.confirm-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(5,150,105,0.4); }
+.confirm-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+.action-select {
+  width: 100%;
+  padding: 10px;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(6,182,212,0.3);
+  border-radius: 8px;
+  color: #e0e0ff;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+/* SCAN HISTORY */
+.scan-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  font-size: 11px;
+}
+
+.scan-history-item .material { color: #a5b4fc; font-weight: 600; }
+.scan-history-item .delta { font-weight: 700; }
+.scan-history-item .delta.pos { color: #4ade80; }
+.scan-history-item .delta.neg { color: #f87171; }
+.scan-history-item .time { color: #4b5563; }
+
+/* CONTROLS */
+.scanner-controls {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.ctrl-btn {
+  flex: 1;
+  padding: 10px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(6,182,212,0.3);
+  border-radius: 8px;
+  color: #06b6d4;
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.2s;
+  font-family: 'Inter', sans-serif;
+}
+
+.ctrl-btn:hover { background: rgba(6,182,212,0.15); }
+.ctrl-btn.active { background: rgba(6,182,212,0.2); border-color: #06b6d4; }
+
+/* Camera selector */
+.camera-select {
+  width: 100%;
+  padding: 8px;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(6,182,212,0.3);
+  border-radius: 8px;
+  color: #e0e0ff;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+
+/* NO CAMERA */
+.no-camera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 40px;
+  text-align: center;
+  color: #4b5563;
+}
+
+.no-camera-icon { font-size: 64px; margin-bottom: 16px; }
+
+/* MANUAL ENTRY */
+.manual-entry {
+  margin-top: 12px;
+}
+
+.manual-input {
+  width: 100%;
+  padding: 10px 14px;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(6,182,212,0.3);
+  border-radius: 8px;
+  color: #e0e0ff;
+  font-size: 14px;
+  font-family: 'Courier New', monospace;
+  letter-spacing: 2px;
+  text-align: center;
+}
+
+.manual-input:focus {
+  outline: none;
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 3px rgba(6,182,212,0.2);
+}
+
+/* VOICE HINT */
+.voice-hint {
+  background: rgba(99,102,241,0.1);
+  border: 1px solid rgba(99,102,241,0.3);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 11px;
+  color: #818cf8;
+  margin-top: 8px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="scanner-page">
+  <div class="scanner-title">&#x1F4F7; QR SCANNER</div>
+  <div class="scanner-subtitle">Hands-Free Inventory Updates</div>
+
+  <div class="scanner-layout">
+    <!-- LEFT: VIDEO FEED -->
+    <div>
+      <div class="scanner-controls">
+        <button class="ctrl-btn active" id="startBtn" onclick="startScanner()">&#x25B6; Start Camera</button>
+        <button class="ctrl-btn" id="stopBtn" onclick="stopScanner()" style="display:none">&#x25A0; Stop</button>
+        <button class="ctrl-btn" onclick="toggleTorch()" id="torchBtn">&#x1F526; Torch</button>
+      </div>
+
+      <select class="camera-select" id="cameraSelect" onchange="switchCamera()">
+        <option>Loading cameras...</option>
+      </select>
+
+      <div class="video-container" id="videoContainer">
+        <video id="scannerVideo" playsinline autoplay muted></video>
+        <div class="scan-overlay" id="scanOverlay" style="display:none">
+          <div class="scan-frame">
+            <div class="scan-corner-br"></div>
+            <div class="scan-corner-bl"></div>
+            <div class="scan-line"></div>
+          </div>
+        </div>
+        <div class="scan-status" id="scanStatus">Click "Start Camera" to begin</div>
+        <div class="no-camera" id="noCameraMsg">
+          <div class="no-camera-icon">&#x1F4F7;</div>
+          <div>Camera access required</div>
+          <div style="font-size:11px;margin-top:8px">Allow camera permission to use QR scanner</div>
+        </div>
+      </div>
+
+      <!-- MANUAL FALLBACK -->
+      <div class="manual-entry" style="margin-top:16px">
+        <div style="font-size:11px;color:#4b5563;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Manual QR Code Entry</div>
+        <input class="manual-input" id="manualInput" placeholder="Enter drawer code (e.g. A1, B3)"
+               onkeydown="if(event.key==='Enter') lookupManual()">
+        <button class="confirm-btn" onclick="lookupManual()" style="margin-top:8px;padding:10px">&#x1F50D; LOOKUP</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: CONTROL PANEL -->
+    <div class="scanner-panel">
+      <!-- SCANNED LENS -->
+      <div class="panel-card">
+        <div class="panel-card-title">&#x1F4E6; Scanned Lens</div>
+
+        <div id="lensResult" class="lens-result">
+          <div class="lens-name" id="lensName">--</div>
+          <div class="lens-detail" id="lensDetail">--</div>
+
+          <select class="action-select" id="actionSelect">
+            <option value="receive">+ Receive Stock</option>
+            <option value="adjust_neg">&#x2212; Use / Adjust Down</option>
+            <option value="adjust_pos">+ Manual Add</option>
+          </select>
+
+          <div class="qty-display">
+            <button class="qty-btn minus" onclick="changeQty(-1)">&#x2212;</button>
+            <div class="qty-num" id="qtyNum">1</div>
+            <button class="qty-btn plus" onclick="changeQty(1)">+</button>
+          </div>
+
+          <div style="font-size:11px;color:#4b5563;text-align:center;margin-bottom:10px">
+            Current stock: <span id="currentStock" style="color:#06b6d4;font-weight:700">--</span> units
+          </div>
+
+          <button class="confirm-btn" id="confirmBtn" onclick="confirmAction()">
+            &#x2713; CONFIRM UPDATE
+          </button>
+
+          <div class="voice-hint">
+            &#x1F4A1; Tip: Use voice commands — press V and say "receive 5" or "adjust minus 2"
+          </div>
+        </div>
+
+        <div id="noScanMsg" style="text-align:center;padding:30px;color:#4b5563">
+          <div style="font-size:32px;margin-bottom:10px">&#x1F4F7;</div>
+          <div>Scan a QR code to load lens info</div>
+        </div>
+      </div>
+
+      <!-- SCAN HISTORY -->
+      <div class="panel-card">
+        <div class="panel-card-title">&#x1F4CB; Scan History</div>
+        <div id="scanHistory" style="max-height:200px;overflow-y:auto">
+          <div style="text-align:center;color:#4b5563;font-size:11px;padding:20px">No scans yet</div>
+        </div>
+      </div>
+
+      <!-- QUICK STATS -->
+      <div class="panel-card">
+        <div class="panel-card-title">&#x26A1; Session Stats</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div style="text-align:center">
+            <div style="font-size:28px;font-weight:700;color:#4ade80" id="statReceived">0</div>
+            <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:1px">Units Received</div>
+          </div>
+          <div style="text-align:center">
+            <div style="font-size:28px;font-weight:700;color:#06b6d4" id="statScans">0</div>
+            <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:1px">Total Scans</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let codeReader = null;
+let currentLens = null;
+let currentQty = 1;
+let scanning = false;
+let sessionReceived = 0;
+let sessionScans = 0;
+let scanHistory = [];
+let lastScanned = null;
+let torchEnabled = false;
+let videoTrack = null;
+
+// Populate cameras
+async function populateCameras() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cameras = devices.filter(d => d.kind === 'videoinput');
+    const select = document.getElementById('cameraSelect');
+    select.innerHTML = cameras.map((cam, i) =>
+      '<option value="' + cam.deviceId + '">' + (cam.label || 'Camera ' + (i+1)) + '</option>'
+    ).join('') || '<option>Default Camera</option>';
+  } catch(e) {
+    console.warn('Could not enumerate cameras:', e);
+  }
+}
+
+async function startScanner() {
+  if (typeof ZXing === 'undefined') {
+    alert('QR library not loaded. Check your internet connection.');
+    return;
+  }
+
+  try {
+    const selectedCamera = document.getElementById('cameraSelect').value;
+
+    codeReader = new ZXing.BrowserMultiFormatReader();
+
+    const constraints = {
+      video: {
+        facingMode: 'environment',
+        deviceId: selectedCamera ? { exact: selectedCamera } : undefined,
+      }
+    };
+
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const video = document.getElementById('scannerVideo');
+    video.srcObject = stream;
+    videoTrack = stream.getVideoTracks()[0];
+
+    document.getElementById('noCameraMsg').style.display = 'none';
+    document.getElementById('scanOverlay').style.display = 'flex';
+    document.getElementById('scanStatus').textContent = 'Scanning...';
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'block';
+
+    scanning = true;
+
+    codeReader.decodeFromStream(stream, video, (result, error) => {
+      if (result && scanning) {
+        const code = result.getText();
+
+        if (code === lastScanned) return;
+        lastScanned = code;
+        setTimeout(() => { lastScanned = null; }, 3000);
+
+        onQRScanned(code);
+      }
+    });
+
+  } catch(e) {
+    document.getElementById('scanStatus').textContent = 'Camera access denied';
+    document.getElementById('noCameraMsg').style.display = 'flex';
+    console.error('Camera error:', e);
+  }
+}
+
+function stopScanner() {
+  scanning = false;
+  if (codeReader) {
+    codeReader.reset();
+    codeReader = null;
+  }
+  const video = document.getElementById('scannerVideo');
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+  document.getElementById('scanOverlay').style.display = 'none';
+  document.getElementById('scanStatus').textContent = 'Click "Start Camera" to begin';
+  document.getElementById('startBtn').style.display = 'block';
+  document.getElementById('stopBtn').style.display = 'none';
+}
+
+async function toggleTorch() {
+  if (!videoTrack) return;
+  try {
+    torchEnabled = !torchEnabled;
+    await videoTrack.applyConstraints({ advanced: [{ torch: torchEnabled }] });
+    document.getElementById('torchBtn').textContent = torchEnabled ? 'Torch ON' : 'Torch';
+  } catch(e) {
+    console.warn('Torch not supported');
+  }
+}
+
+async function switchCamera() {
+  if (scanning) {
+    stopScanner();
+    await startScanner();
+  }
+}
+
+async function onQRScanned(code) {
+  document.getElementById('scanStatus').textContent = 'Scanned: ' + code;
+
+  const flash = document.createElement('div');
+  flash.className = 'scan-success-flash';
+  document.getElementById('videoContainer').appendChild(flash);
+  setTimeout(() => flash.remove(), 500);
+
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.frequency.value = 1200;
+    gain.gain.value = 0.1;
+    osc.start();
+    osc.stop(ac.currentTime + 0.1);
+  } catch(e) {}
+
+  await lookupByCode(code);
+}
+
+async function lookupByCode(code) {
+  let lensId = null;
+  let drawerCode = null;
+
+  if (code.startsWith('lens:')) {
+    lensId = code.split(':')[1];
+  } else if (code.startsWith('drawer:')) {
+    drawerCode = code.split(':')[1];
+  } else if (/^\d+$/.test(code)) {
+    lensId = code;
+  } else {
+    drawerCode = code.toUpperCase();
+  }
+
+  try {
+    let url;
+    if (lensId) {
+      url = '/api/lenses/' + lensId;
+    } else {
+      url = '/api/lenses?drawer=' + encodeURIComponent(drawerCode);
+    }
+
+    const resp = await fetch(url);
+    const data = await resp.json();
+
+    if (resp.ok && (data.id || (data.lenses && data.lenses.length > 0))) {
+      const lens = data.id ? data : data.lenses[0];
+      showLensResult(lens);
+      sessionScans++;
+      document.getElementById('statScans').textContent = sessionScans;
+    } else {
+      document.getElementById('scanStatus').textContent = 'Unknown: ' + code;
+    }
+  } catch(e) {
+    document.getElementById('scanStatus').textContent = 'Lookup failed';
+  }
+}
+
+function lookupManual() {
+  const code = document.getElementById('manualInput').value.trim();
+  if (code) lookupByCode(code);
+}
+
+function showLensResult(lens) {
+  currentLens = lens;
+  currentQty = 1;
+
+  document.getElementById('noScanMsg').style.display = 'none';
+  document.getElementById('lensResult').classList.add('show');
+
+  document.getElementById('lensName').textContent = lens.material;
+  document.getElementById('lensDetail').textContent =
+    (lens.power_min !== undefined ? (lens.power_min > 0 ? '+' : '') + lens.power_min + ' to ' + (lens.power_max > 0 ? '+' : '') + lens.power_max + ' D' : '') +
+    ' | Drawer: ' + (lens.drawer_location || 'N/A') +
+    ' | BC: ' + (lens.base_curve || '--');
+  document.getElementById('currentStock').textContent = lens.quantity || 0;
+  document.getElementById('qtyNum').textContent = currentQty;
+}
+
+function changeQty(delta) {
+  currentQty = Math.max(1, currentQty + delta);
+  document.getElementById('qtyNum').textContent = currentQty;
+}
+
+async function confirmAction() {
+  if (!currentLens) return;
+
+  const action = document.getElementById('actionSelect').value;
+  const btn = document.getElementById('confirmBtn');
+  btn.disabled = true;
+  btn.textContent = 'Processing...';
+
+  let delta = currentQty;
+  let txnType = 'receive';
+  let endpoint;
+
+  if (action === 'receive') {
+    endpoint = '/receive/' + currentLens.id;
+    txnType = 'receive';
+    sessionReceived += delta;
+  } else if (action === 'adjust_neg') {
+    endpoint = '/adjust/' + currentLens.id;
+    delta = -currentQty;
+    txnType = 'adjustment';
+  } else {
+    endpoint = '/adjust/' + currentLens.id;
+    txnType = 'adjustment';
+  }
+
+  try {
+    const formData = new FormData();
+    formData.append('quantity', Math.abs(delta));
+    formData.append('delta', delta);
+    formData.append('note', 'QR Scanner update');
+    formData.append('transaction_type', txnType);
+
+    const resp = await fetch(endpoint, { method: 'POST', body: formData });
+
+    if (resp.ok || resp.redirected) {
+      addToHistory(currentLens, delta, action);
+      document.getElementById('statReceived').textContent = sessionReceived;
+      document.getElementById('statScans').textContent = sessionScans;
+
+      const newQty = (currentLens.quantity || 0) + delta;
+      document.getElementById('currentStock').textContent = newQty;
+      currentLens.quantity = newQty;
+
+      btn.textContent = 'UPDATED!';
+      btn.style.background = 'linear-gradient(135deg, #059669, #047857)';
+
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.textContent = 'CONFIRM UPDATE';
+      }, 2000);
+
+    } else {
+      throw new Error('Server error: ' + resp.status);
+    }
+  } catch(e) {
+    btn.textContent = 'Error - Try Again';
+    btn.style.background = 'linear-gradient(135deg, #dc2626, #991b1b)';
+    btn.disabled = false;
+    setTimeout(() => {
+      btn.textContent = 'CONFIRM UPDATE';
+      btn.style.background = '';
+    }, 3000);
+  }
+}
+
+function addToHistory(lens, delta, action) {
+  const now = new Date().toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit', hour12:false});
+  scanHistory.unshift({ lens, delta, time: now });
+
+  const container = document.getElementById('scanHistory');
+  container.innerHTML = scanHistory.slice(0, 10).map(item => {
+    const sign = item.delta > 0 ? '+' : '';
+    const cls = item.delta > 0 ? 'pos' : 'neg';
+    return '<div class="scan-history-item">' +
+      '<span class="material">' + item.lens.material + '</span>' +
+      '<span>' + (item.lens.drawer_location || '??') + '</span>' +
+      '<span class="delta ' + cls + '">' + sign + item.delta + '</span>' +
+      '<span class="time">' + item.time + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', async () => {
+  await populateCameras();
+
+  navigator.permissions.query({name:'camera'}).then(perm => {
+    if (perm.state === 'granted') startScanner();
+  }).catch(() => {});
+});
+</script>
+{% endblock %}

@@ -1,0 +1,729 @@
+{% extends "base.html" %}
+{% block title %}Job Queue — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-clipboard2-pulse me-2 text-primary"></i>Rx Job Queue</h2>
+  <div class="d-flex align-items-center gap-2">
+    <button id="bossBattleBtn" class="btn btn-sm btn-outline-danger" onclick="toggleBossBattle()" style="display:none;">
+      ⚔️ ENGAGE BOSS BATTLE
+    </button>
+    <a href="{{ url_for('job_new') }}" class="btn btn-primary">
+      <i class="bi bi-plus-circle me-1"></i>New Job
+    </a>
+  </div>
+</div>
+
+<!-- Stats row -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-sm-4 col-lg">
+    <div class="card stat-card primary h-100 shadow-sm">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Total Jobs</div>
+        <div class="fs-2 fw-bold text-primary">{{ stats.total }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-4 col-lg">
+    <div class="card h-100 shadow-sm" style="border-left:4px solid #dc3545;">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Rush</div>
+        <div class="fs-2 fw-bold text-danger">{{ stats.rush }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-4 col-lg">
+    <div class="card stat-card warning h-100 shadow-sm">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Pending Match</div>
+        <div class="fs-2 fw-bold text-warning">{{ stats.pending_match }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-4 col-lg">
+    <div class="card h-100 shadow-sm" style="border-left:4px solid #0dcaf0;">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">In Progress</div>
+        <div class="fs-2 fw-bold" style="color:#0dcaf0;">{{ stats.in_progress }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-4 col-lg">
+    <div class="card stat-card success h-100 shadow-sm">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Done Today</div>
+        <div class="fs-2 fw-bold text-success">{{ stats.completed_today }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter bar -->
+<div class="card shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-auto">
+        <label class="col-form-label fw-semibold small">Status:</label>
+      </div>
+      <div class="col-auto">
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All statuses</option>
+          {% for s in ['pending','matched','pulled','surfacing','complete','on_hold'] %}
+            <option value="{{ s }}" {% if s == status_filter %}selected{% endif %}>
+              {{ s.replace('_',' ').title() }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="col-form-label fw-semibold small">Priority:</label>
+      </div>
+      <div class="col-auto">
+        <select name="priority" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All priorities</option>
+          <option value="rush"   {% if priority_filter == 'rush'   %}selected{% endif %}>Rush</option>
+          <option value="normal" {% if priority_filter == 'normal' %}selected{% endif %}>Normal</option>
+          <option value="low"    {% if priority_filter == 'low'    %}selected{% endif %}>Low</option>
+        </select>
+      </div>
+      {% if status_filter or priority_filter %}
+        <div class="col-auto">
+          <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary btn-sm">Clear</a>
+        </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<!-- Boss Battle Header (hidden until activated) -->
+<div id="bossHeader" style="display:none;" class="mb-4">
+  <div class="boss-banner">⚔️ BOSS BATTLE MODE ENGAGED ⚔️</div>
+  <div id="bossSubtitle" style="text-align:center;color:#ff6666;font-size:1rem;margin-bottom:8px;font-weight:bold;"></div>
+  <div class="boss-health-bar-container">
+    <div class="boss-health-bar-fill" id="bossHealthFill" style="width:100%;"></div>
+    <div class="boss-health-text" id="bossHealthText">Loading...</div>
+  </div>
+  <div style="text-align:center;font-size:0.75rem;color:#888;margin-top:4px;">
+    Press [B] to toggle &bull; Complete rush jobs to defeat the boss &bull; Build combos for XP multipliers
+  </div>
+</div>
+
+<!-- Job table -->
+{% if jobs %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0" id="jobsTable">
+      <thead class="table-dark">
+        <tr>
+          <th>Job #</th>
+          <th>Patient</th>
+          <th>OD Rx</th>
+          <th>OS Rx</th>
+          <th>Blanks</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Created</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr class="job-row
+            {% if job.priority == 'rush' %}job-rush{% elif job.priority == 'low' %}job-low{% endif %}"
+            data-priority="{{ job.priority }}">
+          <td>
+            <a href="{{ url_for('job_detail', job_id=job.id) }}"
+               class="fw-bold text-decoration-none font-monospace">
+              {{ job.job_number }}
+            </a>
+          </td>
+          <td>
+            <div class="fw-semibold">{{ job.patient_name or '—' }}</div>
+            {% if job.patient_ref %}
+              <div class="text-muted small font-monospace">{{ job.patient_ref }}</div>
+            {% endif %}
+          </td>
+          <td class="font-monospace small">
+            {% if job.od_sphere is not none %}
+              {{ '%+.2f'|format(job.od_sphere) }}
+              {% if job.od_cylinder %} / {{ '%+.2f'|format(job.od_cylinder) }}{% endif %}
+              {% if job.od_axis %} x{{ '%03d'|format(job.od_axis) }}{% endif %}
+              {% if job.od_add %}<br><span class="text-muted">Add {{ '%+.2f'|format(job.od_add) }}</span>{% endif %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="font-monospace small">
+            {% if job.os_sphere is not none %}
+              {{ '%+.2f'|format(job.os_sphere) }}
+              {% if job.os_cylinder %} / {{ '%+.2f'|format(job.os_cylinder) }}{% endif %}
+              {% if job.os_axis %} x{{ '%03d'|format(job.os_axis) }}{% endif %}
+              {% if job.os_add %}<br><span class="text-muted">Add {{ '%+.2f'|format(job.os_add) }}</span>{% endif %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="small">
+            {% if job.od_blank %}
+              <span class="drawer-badge me-1">{{ job.od_blank.drawer_location }}</span>
+            {% else %}
+              <span class="text-muted">OD?</span>
+            {% endif %}
+            {% if job.os_blank %}
+              <span class="drawer-badge">{{ job.os_blank.drawer_location }}</span>
+            {% else %}
+              <span class="text-muted ms-1">OS?</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if job.priority == 'rush' %}
+              <span class="badge bg-danger">Rush</span>
+            {% elif job.priority == 'low' %}
+              <span class="badge bg-secondary">Low</span>
+            {% else %}
+              <span class="badge bg-secondary" style="opacity:.6">Normal</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge bg-{{ job.status_badge_class }}">
+              {{ job.status.replace('_',' ').title() }}
+            </span>
+          </td>
+          <td class="text-muted small">{{ job.created_at.strftime('%b %d %H:%M') }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('job_match', job_id=job.id) }}"
+               class="btn btn-outline-primary btn-sm me-1" title="Match blanks">
+              <i class="bi bi-bullseye"></i>
+            </a>
+            <a href="{{ url_for('job_detail', job_id=job.id) }}"
+               class="btn btn-outline-secondary btn-sm me-1" title="View detail">
+              <i class="bi bi-eye"></i>
+            </a>
+            {% if job.next_status %}
+            <form method="post" action="{{ url_for('job_advance', job_id=job.id) }}" class="d-inline">
+              <button type="submit" class="btn btn-sm btn-outline-success" title="{{ job.next_status_label }}">
+                <i class="bi bi-arrow-right-circle"></i>
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-info text-center py-5">
+  <i class="bi bi-clipboard2 fs-1 d-block mb-2"></i>
+  <strong>No jobs found.</strong>
+  {% if status_filter or priority_filter %}
+    No jobs match the current filters. <a href="{{ url_for('jobs') }}" class="alert-link">Clear filters</a>
+  {% else %}
+    <a href="{{ url_for('job_new') }}" class="alert-link">Create the first job.</a>
+  {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<style>
+  /* ── Normal job styles ─────────────────────────────────────────── */
+  .job-rush {
+    border-left: 4px solid #dc3545 !important;
+  }
+  .job-low td {
+    color: var(--text-muted) !important;
+  }
+
+  /* ── Boss Battle global activation ────────────────────────────── */
+  .boss-battle-active {
+    --boss-color: #ff2222;
+  }
+  .boss-battle-active .container-fluid {
+    animation: boss-pulse 3s ease-in-out infinite;
+  }
+  @keyframes boss-pulse {
+    0%,100% { filter: brightness(1); }
+    50%      { filter: brightness(1.1) saturate(1.2); }
+  }
+
+  /* ── Boss banner ───────────────────────────────────────────────── */
+  .boss-banner {
+    background: linear-gradient(90deg, #ff0000, #ff4400, #ff0000);
+    background-size: 200% 100%;
+    animation: boss-banner-slide 2s ease-out, fire-gradient 3s linear infinite;
+    padding: 12px 24px;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 1.5rem;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: white;
+    text-shadow: 0 0 20px #ff6600;
+    margin-bottom: 16px;
+  }
+  @keyframes boss-banner-slide {
+    from { transform: translateY(-100px); opacity: 0; }
+    to   { transform: translateY(0);      opacity: 1; }
+  }
+  @keyframes fire-gradient {
+    0%   { background-position: 0%   50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  /* ── Boss health bar ───────────────────────────────────────────── */
+  .boss-health-bar-container {
+    background: rgba(0,0,0,0.5);
+    border: 2px solid #ff2222;
+    border-radius: 4px;
+    height: 24px;
+    overflow: hidden;
+    position: relative;
+    margin-bottom: 20px;
+  }
+  .boss-health-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ff0000, #ff6600, #ff0000);
+    background-size: 200% 100%;
+    animation: fire-gradient 1.5s linear infinite;
+    transition: width 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    position: relative;
+  }
+  .boss-health-bar-fill::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      90deg,
+      transparent 0px, transparent 8px,
+      rgba(255,255,255,0.1) 8px, rgba(255,255,255,0.1) 9px
+    );
+  }
+  .boss-health-text {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-weight: bold;
+    font-size: 0.85rem;
+    z-index: 1;
+    text-shadow: 0 0 4px rgba(0,0,0,0.8);
+  }
+
+  /* ── Enemy rows ────────────────────────────────────────────────── */
+  .enemy-row {
+    background: rgba(200, 0, 0, 0.08) !important;
+    border-left: 3px solid #ff2222 !important;
+    position: relative;
+    animation: enemy-breathe 2s ease-in-out infinite;
+  }
+  @keyframes enemy-breathe {
+    0%,100% { box-shadow: inset 0 0 10px rgba(255,0,0,0.1); }
+    50%      { box-shadow: inset 0 0 20px rgba(255,0,0,0.2); }
+  }
+  .enemy-row:hover {
+    background: rgba(200,0,0,0.15) !important;
+  }
+
+  /* ── Attack button ─────────────────────────────────────────────── */
+  .attack-btn {
+    background: linear-gradient(135deg, #ff0000, #ff4400);
+    border: 1px solid #ff6600;
+    color: white;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: bold;
+    cursor: pointer;
+    animation: attack-pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes attack-pulse {
+    0%,100% { box-shadow: 0 0 5px  rgba(255,100,0,0.5); }
+    50%      { box-shadow: 0 0 15px rgba(255,100,0,0.9); }
+  }
+
+  /* ── Defeat animation ──────────────────────────────────────────── */
+  .defeat-animation {
+    animation: enemy-defeated 0.6s ease-out forwards;
+  }
+  @keyframes enemy-defeated {
+    0%   { transform: translateX(0);    opacity: 1; }
+    30%  { transform: translateX(10px) scale(1.05); background: rgba(255,255,0,0.3) !important; }
+    100% { transform: translateX(100px); opacity: 0; height: 0; padding: 0; overflow: hidden; }
+  }
+
+  /* ── Floating XP text ──────────────────────────────────────────── */
+  .xp-float {
+    position: fixed;
+    font-size: 1.5rem;
+    font-weight: 900;
+    color: #ffd700;
+    text-shadow: 0 0 10px #ffd700;
+    animation: xp-rise 1.5s ease-out forwards;
+    pointer-events: none;
+    z-index: 9999;
+  }
+  @keyframes xp-rise {
+    0%   { transform: translateY(0);     opacity: 1; }
+    100% { transform: translateY(-80px); opacity: 0; }
+  }
+
+  /* ── Combo display ─────────────────────────────────────────────── */
+  .combo-display {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    z-index: 9998;
+    text-align: right;
+  }
+  .combo-multiplier {
+    font-size: 2rem;
+    font-weight: 900;
+    color: #ffd700;
+    text-shadow: 0 0 20px #ffd700;
+    animation: combo-pop 0.3s ease-out;
+  }
+  @keyframes combo-pop {
+    from { transform: scale(1.5); }
+    to   { transform: scale(1);   }
+  }
+
+  /* ── Victory screen ────────────────────────────────────────────── */
+  .victory-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.9);
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    animation: victory-fade 0.5s ease-out;
+  }
+  @keyframes victory-fade {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  .victory-text {
+    font-size: 4rem;
+    font-weight: 900;
+    color: #ffd700;
+    text-shadow: 0 0 40px #ffd700;
+    animation: victory-bounce 0.5s ease-out;
+    letter-spacing: 4px;
+  }
+  @keyframes victory-bounce {
+    from { transform: scale(0); }
+    to   { transform: scale(1); }
+  }
+
+  /* ── Scan-line overlay ─────────────────────────────────────────── */
+  .scan-lines {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(255,0,0,0.02) 2px,
+      rgba(255,0,0,0.02) 4px
+    );
+    pointer-events: none;
+    z-index: 9000;
+    animation: scan-move 8s linear infinite;
+  }
+  @keyframes scan-move {
+    from { background-position: 0 0;     }
+    to   { background-position: 0 100px; }
+  }
+
+  /* ── Pulsing border vane ───────────────────────────────────────── */
+  .boss-border-vane {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 8999;
+    box-shadow: inset 0 0 60px rgba(255, 0, 0, 0.25);
+    animation: vane-pulse 2s ease-in-out infinite;
+  }
+  @keyframes vane-pulse {
+    0%,100% { box-shadow: inset 0 0 60px  rgba(255,0,0,0.20); }
+    50%      { box-shadow: inset 0 0 100px rgba(255,0,0,0.45); }
+  }
+</style>
+
+<script>
+  let bossBattleActive = false;
+  let comboCount       = 0;
+  let lastDefeatTime   = 0;
+  let totalRushJobs    = 0;
+  let defeatedJobs     = 0;
+
+  /* ── Helpers ──────────────────────────────────────────────────── */
+  function countRushJobs() {
+    return document.querySelectorAll('tr[data-priority="rush"]:not(.defeated)').length;
+  }
+
+  function getComboMultiplier() {
+    if (comboCount >= 5) return 3;
+    if (comboCount >= 3) return 2;
+    return 1;
+  }
+
+  /* ── Initialise on page load ──────────────────────────────────── */
+  function initBossBattle() {
+    totalRushJobs = countRushJobs();
+    const btn = document.getElementById('bossBattleBtn');
+    if (btn) {
+      // Show button whenever there is at least one rush job (≥5 is production threshold;
+      // any rush job works here so the demo is always accessible)
+      btn.style.display = totalRushJobs >= 1 ? 'inline-block' : 'none';
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'b' || e.key === 'B') toggleBossBattle();
+    });
+  }
+
+  /* ── Toggle ───────────────────────────────────────────────────── */
+  function toggleBossBattle() {
+    if (bossBattleActive) {
+      deactivateBossBattle();
+    } else {
+      activateBossBattle();
+    }
+  }
+
+  /* ── Activate ─────────────────────────────────────────────────── */
+  function activateBossBattle() {
+    bossBattleActive = true;
+    defeatedJobs     = 0;
+    comboCount       = 0;
+    totalRushJobs    = countRushJobs();
+
+    document.documentElement.classList.add('boss-battle-active');
+
+    // Scan-line layer
+    if (!document.getElementById('scanLines')) {
+      const scanLines = document.createElement('div');
+      scanLines.className = 'scan-lines';
+      scanLines.id = 'scanLines';
+      document.body.appendChild(scanLines);
+    }
+
+    // Pulsing border vane
+    if (!document.getElementById('bossVane')) {
+      const vane = document.createElement('div');
+      vane.className = 'boss-border-vane';
+      vane.id = 'bossVane';
+      document.body.appendChild(vane);
+    }
+
+    // Show boss header
+    const bossHeader = document.getElementById('bossHeader');
+    bossHeader.style.display = 'block';
+    updateBossHealth();
+
+    // Transform rush-job rows into enemies
+    document.querySelectorAll('tr[data-priority="rush"]:not(.defeated)').forEach(row => {
+      row.classList.add('enemy-row');
+      const lastCell = row.querySelector('td:last-child');
+      if (lastCell && !lastCell.querySelector('.attack-btn')) {
+        const attackBtn = document.createElement('button');
+        attackBtn.className = 'attack-btn ms-1';
+        attackBtn.textContent = '⚔️ ATTACK';
+        attackBtn.onclick = e => { e.preventDefault(); attackJob(row, attackBtn); };
+        lastCell.insertBefore(attackBtn, lastCell.firstChild);
+      }
+    });
+
+    // Update toggle button appearance
+    const btn = document.getElementById('bossBattleBtn');
+    if (btn) {
+      btn.textContent  = '🛡️ EXIT BATTLE';
+      btn.className    = 'btn btn-sm btn-danger';
+    }
+  }
+
+  /* ── Deactivate ───────────────────────────────────────────────── */
+  function deactivateBossBattle() {
+    bossBattleActive = false;
+
+    document.documentElement.classList.remove('boss-battle-active');
+
+    const scanLines = document.getElementById('scanLines');
+    if (scanLines) scanLines.remove();
+
+    const vane = document.getElementById('bossVane');
+    if (vane) vane.remove();
+
+    const comboDisplay = document.getElementById('comboDisplay');
+    if (comboDisplay) comboDisplay.remove();
+
+    document.getElementById('bossHeader').style.display = 'none';
+
+    document.querySelectorAll('.enemy-row').forEach(row => row.classList.remove('enemy-row'));
+    document.querySelectorAll('.attack-btn').forEach(b => b.remove());
+
+    const btn = document.getElementById('bossBattleBtn');
+    if (btn) {
+      btn.textContent = '⚔️ ENGAGE BOSS BATTLE';
+      btn.className   = 'btn btn-sm btn-outline-danger';
+    }
+  }
+
+  /* ── Attack a job row ─────────────────────────────────────────── */
+  function attackJob(row, btn) {
+    // Guard against double-click
+    if (btn.disabled) return;
+
+    btn.disabled    = true;
+    btn.textContent = '💥 HIT!';
+    row.style.background = 'rgba(255,255,0,0.2)';
+
+    // Floating XP text
+    const rect  = btn.getBoundingClientRect();
+    const mult  = getComboMultiplier();
+    const xpEl  = document.createElement('div');
+    xpEl.className   = 'xp-float';
+    xpEl.textContent = `+${150 * mult} XP ⚔️`;
+    xpEl.style.left  = rect.left + 'px';
+    xpEl.style.top   = rect.top  + 'px';
+    document.body.appendChild(xpEl);
+    setTimeout(() => xpEl.remove(), 1500);
+
+    // Update combo chain
+    const now = Date.now();
+    if (now - lastDefeatTime < 60000) {
+      comboCount++;
+    } else {
+      comboCount = 1;
+    }
+    lastDefeatTime = now;
+    updateComboDisplay();
+
+    // Defeat the row after a short hit-flash delay
+    setTimeout(() => {
+      row.classList.add('defeat-animation');
+      defeatedJobs++;
+
+      setTimeout(() => {
+        row.classList.add('defeated');
+        row.style.display = 'none';
+        updateBossHealth();
+
+        if (countRushJobs() === 0) {
+          showVictory();
+        }
+      }, 600);
+    }, 300);
+  }
+
+  /* ── Combo display ────────────────────────────────────────────── */
+  function updateComboDisplay() {
+    let display = document.getElementById('comboDisplay');
+    if (!display) {
+      display = document.createElement('div');
+      display.id        = 'comboDisplay';
+      display.className = 'combo-display';
+      document.body.appendChild(display);
+    }
+
+    const mult = getComboMultiplier();
+    display.innerHTML = comboCount > 1
+      ? `<div class="combo-multiplier">${comboCount}x COMBO!</div>
+         <div style="color:#ff8800;font-size:0.8rem;">×${mult} XP Multiplier</div>`
+      : '';
+
+    // Hide combo indicator after 3 s of inactivity
+    const snapTime = lastDefeatTime;
+    setTimeout(() => {
+      if (Date.now() - snapTime >= 3000) {
+        display.innerHTML = '';
+        comboCount = 0;
+      }
+    }, 3000);
+  }
+
+  /* ── Boss health bar ──────────────────────────────────────────── */
+  function updateBossHealth() {
+    const remaining = countRushJobs();
+    const pct       = totalRushJobs > 0 ? (remaining / totalRushJobs) * 100 : 0;
+
+    const bar      = document.getElementById('bossHealthFill');
+    const text     = document.getElementById('bossHealthText');
+    const subtitle = document.getElementById('bossSubtitle');
+
+    if (bar)      bar.style.width      = pct + '%';
+    if (text)     text.textContent     = remaining + ' / ' + totalRushJobs + ' HP';
+    if (subtitle) subtitle.textContent = `🔥 BACKLOG BOSS — ${remaining} RUSH JOBS REMAINING`;
+  }
+
+  /* ── Victory screen ───────────────────────────────────────────── */
+  function showVictory() {
+    // Confetti (canvas-confetti CDN is loaded in base.html if present; no-op otherwise)
+    if (window.confetti) {
+      window.confetti({
+        particleCount: 200,
+        spread: 80,
+        origin: { y: 0.5 },
+        colors: ['#ffd700', '#ff6600', '#ff0000']
+      });
+    } else {
+      // Simple CSS confetti fallback: launch a bunch of coloured divs
+      const colours = ['#ffd700','#ff6600','#ff0000','#00ff88','#00cfff'];
+      for (let i = 0; i < 80; i++) {
+        const c = document.createElement('div');
+        c.style.cssText = `
+          position:fixed;
+          width:${6 + Math.random() * 8}px;
+          height:${6 + Math.random() * 8}px;
+          background:${colours[Math.floor(Math.random() * colours.length)]};
+          left:${Math.random() * 100}%;
+          top:-10px;
+          border-radius:${Math.random() > 0.5 ? '50%' : '2px'};
+          opacity:1;
+          z-index:99998;
+          animation: confetti-fall ${1 + Math.random() * 2}s ease-in forwards;
+          animation-delay:${Math.random() * 0.8}s;
+        `;
+        document.body.appendChild(c);
+        setTimeout(() => c.remove(), 3000);
+      }
+    }
+
+    const victory = document.createElement('div');
+    victory.className = 'victory-screen';
+    victory.innerHTML = `
+      <div class="victory-text">🏆 VICTORY! 🏆</div>
+      <div style="color:#fff;font-size:1.2rem;margin-top:16px;">ALL RUSH JOBS CLEARED!</div>
+      <div style="color:#ffd700;font-size:2rem;margin-top:8px;">${comboCount}x COMBO ACHIEVED!</div>
+      <button onclick="this.parentElement.remove();deactivateBossBattle();"
+              style="margin-top:24px;padding:12px 32px;background:linear-gradient(135deg,#ffd700,#ff8800);
+                     border:none;border-radius:8px;font-size:1.1rem;font-weight:bold;cursor:pointer;">
+        🎉 CLAIM VICTORY
+      </button>
+    `;
+    document.body.appendChild(victory);
+  }
+
+  /* ── Confetti-fall keyframe (injected once) ───────────────────── */
+  (function injectConfettiKeyframe() {
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes confetti-fall {
+        0%   { transform: translateY(0)    rotate(0deg);   opacity: 1; }
+        100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+      }
+    `;
+    document.head.appendChild(style);
+  })();
+
+  document.addEventListener('DOMContentLoaded', initBossBattle);
+</script>
+{% endblock %}

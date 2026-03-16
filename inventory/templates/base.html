@@ -1,40 +1,1144 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}Lens Inventory{% endblock %}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/optilab.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    body { background-color: #f8f9fa; }
+
+    /* ── CSS Custom Properties ──────────────────────────────────────────────── */
+    :root {
+      --bg:              #f8f9fa;
+      --bg-secondary:    #e9ecef;
+      --surface:         #ffffff;
+      --surface-raised:  #ffffff;
+      --border:          #dee2e6;
+      --border-subtle:   #e9ecef;
+      --text:            #212529;
+      --text-muted:      #6c757d;
+      --text-inv:        #ffffff;
+      --navbar-bg:       #0d6efd;
+      --card-header-bg:  #ffffff;
+      --table-head-bg:   #212529;
+      --table-head-text: #ffffff;
+      --table-stripe:    rgba(0,0,0,0.025);
+      --table-hover:     #e9ecef;
+      --input-bg:        #ffffff;
+      --input-border:    #ced4da;
+      --input-text:      #212529;
+      --modal-bg:        #ffffff;
+      --modal-header-border: #dee2e6;
+      --modal-footer-border: #dee2e6;
+      --low-stock-row:   #fff3cd;
+      --drawer-badge-bg: #dee2e6;
+      --drawer-badge-text: #343a40;
+      --kbd-bg:          #f1f3f5;
+      --kbd-border:      #ced4da;
+      --kbd-text:        #212529;
+      --scrollbar-track: #f1f3f5;
+      --scrollbar-thumb: #ced4da;
+    }
+
+    [data-theme="dark"] {
+      --bg:              #0d1117;
+      --bg-secondary:    #161b22;
+      --surface:         #161b22;
+      --surface-raised:  #1c2128;
+      --border:          #30363d;
+      --border-subtle:   #21262d;
+      --text:            #e6edf3;
+      --text-muted:      #8b949e;
+      --text-inv:        #e6edf3;
+      --navbar-bg:       #0a1628;
+      --card-header-bg:  #1c2128;
+      --table-head-bg:   #0d1117;
+      --table-head-text: #e6edf3;
+      --table-stripe:    rgba(255,255,255,0.03);
+      --table-hover:     #21262d;
+      --input-bg:        #0d1117;
+      --input-border:    #30363d;
+      --input-text:      #e6edf3;
+      --modal-bg:        #161b22;
+      --modal-header-border: #30363d;
+      --modal-footer-border: #30363d;
+      --low-stock-row:   rgba(255, 193, 7, 0.12);
+      --drawer-badge-bg: #30363d;
+      --drawer-badge-text: #c9d1d9;
+      --kbd-bg:          #21262d;
+      --kbd-border:      #30363d;
+      --kbd-text:        #e6edf3;
+      --scrollbar-track: #0d1117;
+      --scrollbar-thumb: #30363d;
+    }
+
+    /* ── Smooth Transitions ─────────────────────────────────────────────────── */
+    *,
+    *::before,
+    *::after {
+      transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+    }
+    /* Don't transition things that shouldn't animate */
+    .drawer-cell,
+    .drawer-cell *,
+    canvas,
+    .bi,
+    .btn-close,
+    .modal.fade,
+    .modal-dialog {
+      transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
+        border-color 0.2s ease !important;
+    }
+
+    /* ── Base ───────────────────────────────────────────────────────────────── */
+    html, body {
+      background-color: var(--bg);
+      color: var(--text);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+    ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+
+    /* ── Navbar ─────────────────────────────────────────────────────────────── */
+    .navbar {
+      background-color: var(--navbar-bg) !important;
+    }
     .navbar-brand { font-weight: 700; letter-spacing: .5px; }
+
+    /* Dark-mode toggle button */
+    #darkModeToggle {
+      background: transparent;
+      border: 1.5px solid rgba(255,255,255,0.35);
+      color: rgba(255,255,255,0.9);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      line-height: 1;
+    }
+    #darkModeToggle:hover {
+      background: rgba(255,255,255,0.12);
+      border-color: rgba(255,255,255,0.6);
+    }
+
+    /* Shortcuts hint badge in navbar */
+    .shortcuts-hint {
+      background: rgba(255,255,255,0.15);
+      border: 1.5px solid rgba(255,255,255,0.25);
+      color: rgba(255,255,255,0.75);
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      line-height: 1;
+      text-decoration: none;
+    }
+    .shortcuts-hint:hover {
+      background: rgba(255,255,255,0.22);
+      color: #fff;
+    }
+    .shortcuts-hint .badge-key {
+      background: rgba(255,255,255,0.2);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-family: monospace;
+    }
+
+    /* ── Cards ──────────────────────────────────────────────────────────────── */
+    .card {
+      background-color: var(--surface) !important;
+      border-color: var(--border) !important;
+      color: var(--text);
+    }
+    .card-header {
+      background-color: var(--card-header-bg) !important;
+      border-bottom-color: var(--border) !important;
+      color: var(--text);
+    }
+    .card-body { color: var(--text); }
+    .card-footer {
+      background-color: var(--card-header-bg) !important;
+      border-top-color: var(--border) !important;
+    }
+
+    /* ── Stat cards ─────────────────────────────────────────────────────────── */
     .stat-card { border-left: 4px solid; }
     .stat-card.primary  { border-color: #0d6efd; }
     .stat-card.success  { border-color: #198754; }
     .stat-card.warning  { border-color: #ffc107; }
+
+    /* ── Tables ─────────────────────────────────────────────────────────────── */
+    .table {
+      color: var(--text) !important;
+      border-color: var(--border) !important;
+    }
+    .table > :not(caption) > * > * {
+      background-color: transparent !important;
+      color: var(--text) !important;
+      border-bottom-color: var(--border) !important;
+    }
+    .table-hover > tbody > tr:hover > * {
+      background-color: var(--table-hover) !important;
+      color: var(--text) !important;
+    }
+    .table-dark > thead > tr > th {
+      background-color: var(--table-head-bg) !important;
+      color: var(--table-head-text) !important;
+      border-color: var(--border) !important;
+    }
+    /* Low-stock row */
+    .low-stock-row > td {
+      background-color: var(--low-stock-row) !important;
+    }
+    /* Bootstrap contextual table rows (table-danger, table-warning, table-info) */
+    [data-theme="dark"] .table-danger > td,
+    [data-theme="dark"] .table-danger {
+      background-color: rgba(220, 53, 69, 0.18) !important;
+      color: var(--text) !important;
+    }
+    [data-theme="dark"] .table-warning > td,
+    [data-theme="dark"] .table-warning {
+      background-color: rgba(255, 193, 7, 0.15) !important;
+      color: var(--text) !important;
+    }
+    [data-theme="dark"] .table-info > td,
+    [data-theme="dark"] .table-info {
+      background-color: rgba(13, 202, 240, 0.12) !important;
+      color: var(--text) !important;
+    }
+
+    /* ── Forms ──────────────────────────────────────────────────────────────── */
+    .form-control,
+    .form-select {
+      background-color: var(--input-bg) !important;
+      border-color: var(--input-border) !important;
+      color: var(--input-text) !important;
+    }
+    .form-control:focus,
+    .form-select:focus {
+      background-color: var(--input-bg) !important;
+      border-color: #0d6efd !important;
+      color: var(--input-text) !important;
+      box-shadow: 0 0 0 0.2rem rgba(13,110,253,0.25);
+    }
+    .form-control::placeholder { color: var(--text-muted) !important; opacity: 1; }
+    .form-text { color: var(--text-muted) !important; }
+    .form-label { color: var(--text) !important; }
+    .input-group-text {
+      background-color: var(--bg-secondary) !important;
+      border-color: var(--input-border) !important;
+      color: var(--text) !important;
+    }
+    .col-form-label { color: var(--text) !important; }
+
+    /* ── Modals ─────────────────────────────────────────────────────────────── */
+    .modal-content {
+      background-color: var(--modal-bg) !important;
+      border-color: var(--border) !important;
+      color: var(--text) !important;
+    }
+    .modal-header {
+      border-bottom-color: var(--modal-header-border) !important;
+    }
+    .modal-footer {
+      border-top-color: var(--modal-footer-border) !important;
+    }
+    /* Keep colored modal headers as-is */
+    .modal-header.bg-danger,
+    .modal-header.bg-success,
+    .modal-header.bg-warning,
+    .modal-header.bg-primary {
+      /* Explicitly no override — they keep their Bootstrap colors */
+    }
+    /* Uncolored modal headers need dark background */
+    [data-theme="dark"] .modal-header:not(.bg-danger):not(.bg-success):not(.bg-warning):not(.bg-primary) {
+      background-color: var(--surface-raised) !important;
+    }
+
+    /* ── Alerts ─────────────────────────────────────────────────────────────── */
+    [data-theme="dark"] .alert-info {
+      background-color: rgba(13,202,240,0.12) !important;
+      border-color: rgba(13,202,240,0.25) !important;
+      color: #7ce8f8 !important;
+    }
+    [data-theme="dark"] .alert-success {
+      background-color: rgba(25,135,84,0.15) !important;
+      border-color: rgba(25,135,84,0.3) !important;
+      color: #75d49a !important;
+    }
+    [data-theme="dark"] .alert-warning {
+      background-color: rgba(255,193,7,0.12) !important;
+      border-color: rgba(255,193,7,0.25) !important;
+      color: #ffd55f !important;
+    }
+    [data-theme="dark"] .alert-danger {
+      background-color: rgba(220,53,69,0.15) !important;
+      border-color: rgba(220,53,69,0.3) !important;
+      color: #f87b87 !important;
+    }
+
+    /* ── Buttons ────────────────────────────────────────────────────────────── */
+    [data-theme="dark"] .btn-outline-secondary {
+      color: #adb5bd !important;
+      border-color: #6c757d !important;
+    }
+    [data-theme="dark"] .btn-outline-secondary:hover {
+      background-color: #495057 !important;
+      color: #e6edf3 !important;
+    }
+    [data-theme="dark"] .btn-light {
+      background-color: #21262d !important;
+      border-color: #30363d !important;
+      color: #e6edf3 !important;
+    }
+    [data-theme="dark"] .btn-light:hover {
+      background-color: #30363d !important;
+      color: #fff !important;
+    }
+    [data-theme="dark"] .btn-secondary {
+      background-color: #30363d !important;
+      border-color: #444c56 !important;
+      color: #c9d1d9 !important;
+    }
+    [data-theme="dark"] .btn-secondary:hover {
+      background-color: #444c56 !important;
+    }
+
+    /* ── Badges ─────────────────────────────────────────────────────────────── */
     .badge-material-cr39      { background-color: #0d6efd; }
     .badge-material-poly      { background-color: #6f42c1; }
     .badge-material-trivex    { background-color: #20c997; }
     .badge-material-hi-index  { background-color: #fd7e14; }
-    .low-stock-row { background-color: #fff3cd !important; }
-    .table-hover tbody tr:hover { background-color: #e9ecef; }
+
+    /* ── Drawer badge ───────────────────────────────────────────────────────── */
     .drawer-badge {
       font-size: .75rem;
       font-weight: 600;
       padding: .25em .5em;
       border-radius: .25rem;
-      background-color: #dee2e6;
-      color: #343a40;
+      background-color: var(--drawer-badge-bg);
+      color: var(--drawer-badge-text);
+    }
+
+    /* ── Urgency bar (low stock page) ───────────────────────────────────────── */
+    [data-theme="dark"] .d-flex.align-items-center.gap-3.mb-4.p-3.rounded.border.bg-white {
+      background-color: var(--surface) !important;
+      border-color: var(--border) !important;
+    }
+
+    /* ── Misc utility overrides ─────────────────────────────────────────────── */
+    [data-theme="dark"] .text-muted { color: var(--text-muted) !important; }
+    [data-theme="dark"] .border     { border-color: var(--border) !important; }
+    [data-theme="dark"] hr          { border-color: var(--border) !important; }
+    [data-theme="dark"] .bg-white   { background-color: var(--surface) !important; }
+
+    /* ── Notification Bell ──────────────────────────────────────────────────── */
+    #notifBtn {
+      color: rgba(255,255,255,.85);
+      border-radius: 50%;
+      padding: 4px 7px;
+      line-height: 1;
+      transition: background-color 0.15s ease, color 0.15s ease !important;
+    }
+    #notifBtn:hover {
+      background: rgba(255,255,255,0.15) !important;
+      color: #fff !important;
+    }
+    #notifDropdown {
+      background-color: var(--surface) !important;
+      border-color: var(--border) !important;
+      border-radius: 0.5rem;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    }
+    #notifDropdown .dropdown-item {
+      color: var(--text) !important;
+      background-color: transparent;
+      white-space: normal;
+      border-left: 3px solid transparent;
+    }
+    #notifDropdown .dropdown-item:hover {
+      background-color: var(--bg-secondary) !important;
+    }
+    #notifDropdown .notif-item.unread {
+      background-color: var(--surface-raised) !important;
+      border-left-color: #0d6efd;
+    }
+    [data-theme="dark"] #notifDropdown .notif-item.unread {
+      border-left-color: #4dabf7;
+    }
+    .notif-header {
+      background-color: var(--surface-raised) !important;
+      color: var(--text) !important;
+      border-bottom-color: var(--border) !important;
+    }
+    .notif-footer {
+      background-color: var(--surface-raised) !important;
+      border-top-color: var(--border) !important;
+    }
+    .notif-footer a { color: var(--text-muted) !important; }
+    .notif-footer a:hover { color: #0d6efd !important; }
+
+    /* Pulse animation for unread badge */
+    @keyframes notif-pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(220,53,69,0.7); }
+      70%  { box-shadow: 0 0 0 6px rgba(220,53,69,0); }
+      100% { box-shadow: 0 0 0 0 rgba(220,53,69,0); }
+    }
+    #notifBadge.pulsing {
+      animation: notif-pulse 1.8s ease-in-out infinite;
+    }
+
+    /* ── Mission Control live dot ───────────────────────────────────────────── */
+    .mc-live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #6c757d;
+      display: inline-block;
+      flex-shrink: 0;
+      transition: background-color 0.4s ease !important;
+    }
+    .mc-live-dot.connected {
+      background: #20c997;
+      box-shadow: 0 0 0 0 rgba(32, 201, 151, 0.7);
+      animation: mc-pulse 2s ease-in-out infinite;
+    }
+    @keyframes mc-pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(32, 201, 151, 0.7); }
+      70%  { box-shadow: 0 0 0 7px rgba(32, 201, 151, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(32, 201, 151, 0); }
+    }
+
+    /* ── Live Toast Notifications ───────────────────────────────────────────── */
+    #liveToastContainer {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 10px;
+      pointer-events: none;
+      max-width: 340px;
+    }
+    .live-toast {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px 12px 14px;
+      box-shadow: 0 6px 28px rgba(0,0,0,0.22);
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: all;
+      border-left: 4px solid #6c757d;
+      animation: toastSlideIn 0.3s cubic-bezier(.2,.8,.3,1.1) both;
+      min-width: 260px;
+      max-width: 340px;
+    }
+    @keyframes toastSlideIn {
+      from { transform: translateX(110%); opacity: 0; }
+      to   { transform: translateX(0);   opacity: 1; }
+    }
+    .live-toast.toast-fade-out {
+      animation: toastFadeOut 0.35s ease forwards;
+    }
+    @keyframes toastFadeOut {
+      from { opacity: 1; transform: translateX(0); }
+      to   { opacity: 0; transform: translateX(80px); }
+    }
+    .live-toast.level-success { border-left-color: #20c997; }
+    .live-toast.level-warning { border-left-color: #ffc107; }
+    .live-toast.level-danger  { border-left-color: #dc3545; }
+    .live-toast.level-info    { border-left-color: #0d6efd; }
+    .live-toast-icon { font-size: 1.3rem; line-height: 1; flex-shrink: 0; margin-top: 1px; }
+    .live-toast-body { flex: 1; min-width: 0; }
+    .live-toast-msg  { font-size: 0.85rem; color: var(--text); line-height: 1.35; word-break: break-word; }
+    .live-toast-time { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+    .live-toast-close {
+      background: none; border: none; color: var(--text-muted);
+      cursor: pointer; padding: 0; line-height: 1; font-size: 1rem; flex-shrink: 0;
+      margin-top: -1px;
+    }
+    .live-toast-close:hover { color: var(--text); }
+
+    /* ── Keyboard shortcut modal ────────────────────────────────────────────── */
+    .kbd-key {
+      display: inline-block;
+      background: var(--kbd-bg);
+      border: 1px solid var(--kbd-border);
+      border-radius: 5px;
+      padding: 1px 8px;
+      font-size: 0.8rem;
+      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      font-weight: 700;
+      color: var(--kbd-text);
+      box-shadow: 0 1.5px 0 var(--kbd-border);
+      white-space: nowrap;
+    }
+    .shortcuts-table td:first-child { width: 120px; }
+    .shortcuts-section-header {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      padding: 8px 0 2px;
+    }
+
+    /* ── Tech Selector button pulse (when no tech selected) ─────────────── */
+    @keyframes tech-btn-pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(255,255,255,0.3); }
+      70%  { box-shadow: 0 0 0 6px rgba(255,255,255,0); }
+      100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+    }
+    #techSelectorBtn.no-tech {
+      animation: tech-btn-pulse 2.5s ease-in-out infinite;
+    }
+    #techSelectorBtn:hover {
+      background: rgba(255,255,255,0.18) !important;
+      border-color: rgba(255,255,255,0.5) !important;
+    }
+
+    /* ── Achievement Toast ───────────────────────────────────────────────── */
+    #achievementToast {
+      position: fixed;
+      bottom: -140px;
+      left: 0;
+      right: 0;
+      z-index: 10000;
+      background: linear-gradient(135deg, #1a1200, #2a1e00);
+      border-top: 3px solid #ffd700;
+      box-shadow: 0 -8px 32px rgba(255,215,0,0.2);
+      padding: 1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      transition: bottom 0.4s cubic-bezier(.2,.8,.3,1.1);
+      pointer-events: none;
+    }
+    #achievementToast.visible {
+      bottom: 0;
+      pointer-events: all;
+    }
+    .ach-toast-emoji {
+      font-size: 2.5rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .ach-toast-body { flex: 1; min-width: 0; }
+    .ach-toast-title {
+      font-weight: 900;
+      font-size: 1rem;
+      color: #ffd700;
+    }
+    .ach-toast-desc { font-size: 0.85rem; color: #c9d1d9; margin-top: 2px; }
+    .ach-toast-xp {
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: #ffd700;
+      flex-shrink: 0;
+      text-shadow: 0 0 12px rgba(255,215,0,0.6);
+    }
+    .ach-toast-close {
+      background: none; border: none; color: #8b949e;
+      font-size: 1.2rem; cursor: pointer; flex-shrink: 0;
+      padding: 0; line-height: 1;
+    }
+    .ach-toast-close:hover { color: #fff; }
+
+    /* ── War Room Mode ───────────────────────────────────────────────────── */
+    body.war-room {
+      --bs-body-bg: #0a0000;
+      --bs-body-color: #ff6b6b;
+      filter: none;
+    }
+    body.war-room::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,0,0,0.03) 2px, rgba(255,0,0,0.03) 4px);
+      pointer-events: none;
+      z-index: 9998;
+    }
+    body.war-room .navbar {
+      background: #1a0000 !important;
+      border-bottom: 2px solid #ff3333;
+      box-shadow: 0 0 20px rgba(255,0,0,0.5);
+      margin-top: 40px;
+    }
+    body.war-room .card {
+      border-color: #ff3333 !important;
+      background: #1a0000 !important;
+    }
+    body.war-room .btn-primary {
+      background: #cc0000;
+      border-color: #ff0000;
+    }
+    /* War room alert banner */
+    #warRoomBanner {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 9999;
+      background: linear-gradient(90deg, #cc0000, #ff4444, #cc0000);
+      background-size: 200% 100%;
+      animation: warBannerScroll 2s linear infinite, warBannerPulse 1s ease-in-out infinite;
+      color: white;
+      text-align: center;
+      padding: 8px;
+      font-weight: bold;
+      font-size: 0.85rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+    }
+    body.war-room #warRoomBanner { display: block; }
+    @keyframes warBannerScroll {
+      0%   { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    @keyframes warBannerPulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.85; }
+    }
+
+    /* War Room Modal */
+    #warRoomModal .modal-content {
+      background: #0d0000 !important;
+      border: 2px solid #ff3333 !important;
+      color: #ff9999 !important;
+      box-shadow: 0 0 40px rgba(255,0,0,0.4);
+    }
+    #warRoomModal .modal-header {
+      background: linear-gradient(135deg, #1a0000, #2a0000);
+      border-bottom: 1px solid #ff3333 !important;
+    }
+    #warRoomModal .modal-footer {
+      background: #0d0000;
+      border-top: 1px solid #440000 !important;
+    }
+    #warRoomModal .table {
+      color: #ff9999 !important;
+      border-color: #440000 !important;
+    }
+    #warRoomModal .table > :not(caption) > * > * {
+      background-color: transparent !important;
+      color: #ff9999 !important;
+      border-bottom-color: #330000 !important;
+    }
+    #warRoomModal .table-dark > thead > tr > th {
+      background-color: #1a0000 !important;
+      color: #ff6666 !important;
+      border-color: #440000 !important;
+      letter-spacing: 0.05em;
+    }
+    #warRoomModal .badge-rush-waiting { background: #cc0000; color: #fff; }
+    #warRoomModal .badge-rush-ok      { background: #660000; color: #ff9999; }
+    .war-room-stat-card {
+      background: #1a0000;
+      border: 1px solid #440000;
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .war-room-stat-card .wrs-value {
+      font-size: 2rem;
+      font-weight: 900;
+      color: #ff4444;
+      line-height: 1;
+    }
+    .war-room-stat-card .wrs-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #cc6666;
+      margin-top: 4px;
+    }
+    #warRoomNavBtn {
+      background: rgba(180,0,0,0.7);
+      border: 1.5px solid #ff3333;
+      color: #fff;
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    }
+    #warRoomNavBtn:hover {
+      background: rgba(220,0,0,0.85) !important;
+      border-color: #ff6666 !important;
+    }
+    body.war-room #warRoomNavBtn {
+      background: #cc0000;
+      border-color: #ff0000;
+      box-shadow: 0 0 10px rgba(255,0,0,0.5);
+      animation: warBtnPulse 1.5s ease-in-out infinite;
+    }
+    @keyframes warBtnPulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(255,0,0,0.5); }
+      50%       { box-shadow: 0 0 18px rgba(255,0,0,0.85); }
+    }
+    /* Sound toggle button */
+    #soundToggleBtn {
+      background: transparent;
+      border: 1.5px solid rgba(255,255,255,0.3);
+      color: rgba(255,255,255,0.85);
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      line-height: 1;
+      transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    }
+    #soundToggleBtn:hover {
+      background: rgba(255,255,255,0.12) !important;
+      border-color: rgba(255,255,255,0.6) !important;
+    }
+
+    /* ── Tech Selector Modal cards ───────────────────────────────────────── */
+    .tech-selector-card {
+      background: var(--surface-raised);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+    }
+    .tech-selector-card:hover {
+      border-color: #0d6efd;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(13,110,253,0.2);
+    }
+    .tech-selector-card.selected {
+      border-color: #ffd700;
+      box-shadow: 0 0 16px rgba(255,215,0,0.2);
+    }
+    .tech-selector-card .tc-avatar { font-size: 2.2rem; display: block; }
+    .tech-selector-card .tc-name { font-weight: 700; font-size: 0.9rem; margin-top: 4px; }
+    .tech-selector-card .tc-level { font-size: 0.72rem; color: var(--text-muted); }
+    .tech-selector-card .tc-xp { font-size: 0.75rem; color: #4dabf7; font-weight: 600; }
+
+    /* ── Voice Command Styles ────────────────────────────────────────────── */
+    .voice-btn { border-radius: 50% !important; width: 36px; height: 36px; padding: 0 !important; display: flex; align-items: center; justify-content: center; }
+    .voice-btn-idle { background: rgba(255,255,255,0.06) !important; border: 1px solid rgba(255,255,255,0.1) !important; color: #94a3b8 !important; }
+    .voice-btn-idle:hover { background: rgba(0,212,255,0.1) !important; color: #00d4ff !important; border-color: rgba(0,212,255,0.3) !important; }
+    .voice-btn-listening { background: rgba(0,212,255,0.15) !important; border: 1px solid #00d4ff !important; color: #00d4ff !important; animation: pulse-glow 1.5s ease-in-out infinite !important; }
+    .voice-btn-processing { background: rgba(251,191,36,0.15) !important; border: 1px solid #fbbf24 !important; color: #fbbf24 !important; }
+
+    #voicePulse {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      border: 2px solid #00d4ff;
+      top: 0; left: 0;
+      animation: voice-ring 1.5s ease-out infinite;
+    }
+    @keyframes voice-ring { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(1.8); opacity: 0; } }
+
+    #voiceWaveform { display: flex; align-items: center; gap: 2px; height: 20px; }
+    #voiceWaveform .bar { width: 3px; background: #00d4ff; border-radius: 2px; animation: waveform 0.8s ease-in-out infinite; }
+    #voiceWaveform .bar:nth-child(1) { animation-delay: 0s; }
+    #voiceWaveform .bar:nth-child(2) { animation-delay: 0.1s; }
+    #voiceWaveform .bar:nth-child(3) { animation-delay: 0.2s; }
+    #voiceWaveform .bar:nth-child(4) { animation-delay: 0.1s; }
+    #voiceWaveform .bar:nth-child(5) { animation-delay: 0s; }
+    @keyframes waveform { 0%,100% { height: 4px; } 50% { height: 18px; } }
+
+    #voiceFeedbackContainer {
+      position: fixed; bottom: 80px; right: 20px;
+      z-index: 9999;
+      display: flex; flex-direction: column; gap: 8px;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+    .voice-chip {
+      background: rgba(13,27,42,0.95);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      padding: 0.5rem 1rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      max-width: 300px;
+      transition: opacity 0.3s ease;
+      pointer-events: auto;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+    .voice-chip-success { border-color: rgba(0,255,157,0.4); color: #00ff9d; }
+    .voice-chip-error { border-color: rgba(255,71,87,0.4); color: #ff4757; }
+    .voice-chip-processing { border-color: rgba(251,191,36,0.4); color: #fbbf24; }
+    .voice-chip-listening { border-color: rgba(0,212,255,0.4); color: #00d4ff; }
+
+    #voiceTranscript {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(13,27,42,0.95);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(0,212,255,0.3);
+      border-radius: 25px;
+      padding: 0.6rem 1.5rem;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      z-index: 9999;
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4), 0 0 20px rgba(0,212,255,0.1);
+    }
+    .voice-transcript-final { color: #00d4ff !important; }
+
+    #voiceHistoryPanel {
+      position: fixed; right: 20px; top: 120px;
+      width: 280px;
+      background: rgba(13,27,42,0.97);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 1rem;
+      z-index: 9998;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+    .voice-history-item {
+      padding: 0.4rem 0;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    #voiceHelpOverlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(10px);
+      z-index: 10000;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .voice-help-card {
+      background: rgba(13,27,42,0.98);
+      border: 1px solid rgba(0,212,255,0.3);
+      border-radius: 20px;
+      padding: 2rem;
+      max-width: 600px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .voice-command-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      font-size: 0.85rem;
+    }
+    .voice-command-example {
+      font-family: monospace;
+      color: #00d4ff;
+      background: rgba(0,212,255,0.08);
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+
+
+  /* ── WARP DRIVE REORDER ─────────────────────────────────────────────────── */
+  #warpOverlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: radial-gradient(ellipse at center, #000022 0%, #000000 100%);
+    z-index: 99999; display: none; overflow: hidden;
+  }
+  #warpOverlay.active { display: flex; align-items: center; justify-content: center; }
+
+  .warp-star {
+    position: absolute;
+    background: white;
+    border-radius: 50%;
+    transform-origin: center center;
+    animation: warp-fly linear forwards;
+  }
+  @keyframes warp-fly {
+    from { transform: translate(-50%, -50%) scale(0) translate(var(--dx), var(--dy)); opacity: 1; width: 2px; height: 2px; }
+    to   { transform: translate(-50%, -50%) scale(1) translate(calc(var(--dx) * 15), calc(var(--dy) * 15)); opacity: 0; width: 8px; height: 3px; }
+  }
+
+  .warp-title {
+    font-size: 2.5rem; font-weight: 900; color: #00d4ff;
+    text-shadow: 0 0 40px #00d4ff, 0 0 80px #0066ff;
+    letter-spacing: 6px; text-align: center;
+    animation: warp-title-pulse 0.5s ease-in-out infinite alternate;
+    z-index: 2; position: relative;
+  }
+  @keyframes warp-title-pulse {
+    from { text-shadow: 0 0 40px #00d4ff; }
+    to   { text-shadow: 0 0 80px #00d4ff, 0 0 120px #0088ff; }
+  }
+
+  .warp-progress-bar {
+    width: 300px; height: 4px; background: rgba(255,255,255,0.1);
+    border-radius: 2px; margin-top: 20px; overflow: hidden; position: relative; z-index: 2;
+  }
+  .warp-progress-fill {
+    height: 100%; background: linear-gradient(90deg, #0066ff, #00d4ff, #0066ff);
+    background-size: 200% 100%; width: 0%;
+    animation: warp-progress-glow 1s linear infinite;
+    transition: width 2.5s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  @keyframes warp-progress-glow {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  .warp-results {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(0, 10, 30, 0.95); border: 1px solid rgba(0,212,255,0.4);
+    border-radius: 16px; padding: 32px; min-width: 400px; text-align: center;
+    animation: results-appear 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    display: none; z-index: 3;
+  }
+  @keyframes results-appear {
+    from { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+    to   { transform: translate(-50%, -50%) scale(1);   opacity: 1; }
+  }
+
+  .warp-engage-btn {
+    background: linear-gradient(135deg, #000033, #000066);
+    border: 2px solid #0066ff;
+    color: #00d4ff;
+    padding: 12px 28px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .warp-engage-btn:hover {
+    background: linear-gradient(135deg, #000066, #0000aa);
+    box-shadow: 0 0 20px rgba(0,100,255,0.6), 0 0 40px rgba(0,100,255,0.3);
+    transform: translateY(-2px);
+  }
+  .warp-engage-btn.critical {
+    border-color: #ff6600;
+    color: #ff9900;
+    animation: critical-pulse 2s ease-in-out infinite;
+  }
+  @keyframes critical-pulse {
+    0%,100% { box-shadow: 0 0 10px rgba(255,100,0,0.3); }
+    50%      { box-shadow: 0 0 30px rgba(255,100,0,0.8), 0 0 60px rgba(255,100,0,0.4); }
+  }
+
+  /* ── DEFCON Indicator ───────────────────────────────────────────────────── */
+  .defcon-indicator {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 10px; border-radius: 4px; cursor: pointer;
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 2px;
+    border: 1px solid currentColor; transition: all 0.5s;
+    text-decoration: none;
+  }
+  .defcon-1 { color: #ff0000; animation: defcon1-pulse 0.5s ease-in-out infinite; }
+  @keyframes defcon1-pulse {
+    0%,100% { box-shadow: 0 0 8px rgba(255,0,0,0.5); }
+    50%      { box-shadow: 0 0 20px rgba(255,0,0,1); }
+  }
+  .defcon-2 { color: #ff6600; animation: defcon-glow 1s ease-in-out infinite; }
+  .defcon-3 { color: #ffaa00; animation: defcon-glow 2s ease-in-out infinite; }
+  .defcon-4 { color: #00d4ff; }
+  .defcon-5 { color: #00ff88; }
+  @keyframes defcon-glow { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+  @keyframes fire-gradient {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  /* ── Power Hour ─────────────────────────────────────────────────────────── */
+  @keyframes text-flicker {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.6; }
+  }
+
+  /* ── Autopilot status bar glow ───────────────────────────────────────────── */
+  #autopilotStatusIndicator.active {
+    color: #00d4ff;
+    text-shadow: 0 0 8px rgba(0,212,255,0.7);
+    animation: mc-pulse 2s ease-in-out infinite;
+  }
+
+  /* ── Beast Mode ─────────────────────────────────────────────────────────── */
+  body.beast-mode {
+    --beast-primary: #ff4400;
+    --beast-secondary: #ff8800;
+    --beast-bg: #0a0800;
+  }
+  body.beast-mode .navbar {
+    background: #0a0800 !important;
+    border-bottom: 2px solid #ff4400 !important;
+  }
+  body.beast-mode .navbar-brand {
+    color: #ff4400 !important;
+  }
+  body.beast-mode .nav-link {
+    font-size: 0;
+    padding: 4px 8px !important;
+  }
+  body.beast-mode .nav-link::before {
+    font-size: 1.2rem;
+  }
+  body.beast-mode .card {
+    border-color: rgba(255,68,0,0.2) !important;
+  }
+  body.beast-mode .btn-primary {
+    background: #ff4400 !important;
+    border-color: #ff4400 !important;
+  }
+  body.beast-mode table tr.inventory-row td {
+    padding: 12px 8px !important;
+    font-size: 1.05rem !important;
+  }
+  body.beast-mode .inventory-row:not([data-urgency="critical"]):not([data-urgency="warning"]) {
+    opacity: 0.4;
+  }
+  body.beast-mode .inventory-row[data-urgency="critical"] {
+    background: rgba(255,0,0,0.12) !important;
+  }
+  body.beast-mode .inventory-row[data-urgency="warning"] {
+    background: rgba(255,136,0,0.08) !important;
+  }
+  .beast-mode-banner {
+    background: linear-gradient(90deg, #ff4400, #ff8800, #ff4400);
+    background-size: 200% 100%;
+    animation: fire-gradient 2s linear infinite;
+    padding: 8px 16px;
+    text-align: center;
+    font-weight: 900;
+    letter-spacing: 4px;
+    font-size: 0.9rem;
+    color: #000;
+    display: none;
+  }
+  body.beast-mode .beast-mode-banner { display: block; }
+  .beast-session-counter {
+    position: fixed;
+    top: 80px;
+    left: 20px;
+    z-index: 9990;
+    background: rgba(255,68,0,0.1);
+    border: 2px solid #ff4400;
+    border-radius: 12px;
+    padding: 12px 16px;
+    text-align: center;
+    display: none;
+  }
+  body.beast-mode .beast-session-counter { display: block; }
+  .beast-counter-value { font-size: 2rem; font-weight: 900; color: #ff4400; font-family: monospace; }
+  .beast-counter-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 2px; color: #888; }
+
+
+  /* ── Live Pulse Badge ───────────────────────────────────────────────────── */
+  .live-pulse-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    background: rgba(0,255,136,0.2);
+    border: 1px solid #00ff88;
+    border-radius: 10px;
+    font-size: 0.65rem;
+    font-weight: bold;
+    color: #00ff88;
+    padding: 0 6px;
+    animation: live-pulse-anim 1s ease-in-out;
+    margin-left: 4px;
+  }
+  @keyframes live-pulse-anim {
+    0%,100% { transform: scale(1); }
+    50% { transform: scale(1.3); background: rgba(0,255,136,0.5); }
+  }
+
+  /* ── Lens Rain animation ────────────────────────────────────────────────── */
+  @keyframes rain-fall {
+    0%   { transform: translateY(-40px); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { transform: translateY(110vh); opacity: 0; }
+  }
+
+  </style>
+  <style>
+    #defconIndicator {
+      position: fixed;
+      top: 70px;
+      right: 20px;
+      z-index: 100;
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      cursor: pointer;
+      display: none;
+      padding: 4px 10px;
+      background: rgba(0,0,0,0.8);
+      border: 1px solid #ff0000;
+      color: #ff0000;
+      letter-spacing: 1px;
     }
   </style>
 </head>
 <body>
+<div class="bg-orb bg-orb-1"></div>
+<div class="bg-orb bg-orb-2"></div>
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+<!-- ── War Room Banner ────────────────────────────────────────────────────── -->
+<div id="warRoomBanner"></div>
+
+<!-- ── Beast Mode Banner ─────────────────────────────────────────────────── -->
+<div class="beast-mode-banner">&#x26A1; BEAST MODE ACTIVE &#x26A1; &mdash; MAXIMUM EFFICIENCY</div>
+
+<!-- ── Beast Session Counter ─────────────────────────────────────────────── -->
+<div class="beast-session-counter">
+  <div class="beast-counter-label">Beast Session</div>
+  <div class="beast-counter-value" id="beastJobCount">0</div>
+  <div class="beast-counter-label">jobs done</div>
+  <div style="margin-top:8px;color:#888;font-size:0.7rem;" id="beastTimer">0:00</div>
+</div>
+
+<nav class="navbar navbar-expand-lg navbar-dark shadow-sm">
   <div class="container-fluid">
-    <a class="navbar-brand" href="{{ url_for('index') }}">
-      <i class="bi bi-eyeglasses me-2"></i>Lens Inventory
+    <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('index') }}" onclick="handleLogoClick()">
+      <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+        <circle cx="14" cy="14" r="12" stroke="url(#grad1)" stroke-width="2"/>
+        <circle cx="14" cy="14" r="7" stroke="url(#grad1)" stroke-width="1.5" opacity="0.7"/>
+        <circle cx="14" cy="14" r="3" fill="url(#grad1)" opacity="0.9"/>
+        <defs>
+          <linearGradient id="grad1" x1="2" y1="2" x2="26" y2="26">
+            <stop offset="0%" stop-color="#00d4ff"/>
+            <stop offset="100%" stop-color="#7c3aed"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <span>OptiLab</span>
     </a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
       <span class="navbar-toggler-icon"></span>
@@ -53,13 +1157,520 @@
           <a class="nav-link {% if request.endpoint == 'low_stock' %}active{% endif %}"
              href="{{ url_for('low_stock') }}"><i class="bi bi-exclamation-triangle me-1"></i>Low Stock</a>
         </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint in ['jobs','job_new','job_detail','job_match'] %}active{% endif %}"
+             href="{{ url_for('jobs') }}"><i class="bi bi-clipboard2-pulse me-1"></i>Jobs</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'drawer_map' %}active{% endif %}"
+             href="{{ url_for('drawer_map') }}">&#x1F5FA;&#xFE0F; Drawer Map</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'drawer_3d' %}active{% endif %}"
+             href="{{ url_for('drawer_3d') }}">&#x1F9CA; 3D Map</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'analytics' %}active{% endif %}"
+             href="{{ url_for('analytics') }}">&#x1F4CA; Analytics</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'neuro_optimizer' %}active{% endif %}"
+             href="{{ url_for('neuro_optimizer') }}">&#x1F9E0; Optimizer</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'rx_analyzer' %}active{% endif %}"
+             href="{{ url_for('rx_analyzer') }}">&#x1F52C; Rx Analyzer</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'cost_impact' %}active{% endif %}"
+             href="{{ url_for('cost_impact') }}">&#x1F4B0; Cost Impact</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'dna_lab' %}active{% endif %}"
+             href="{{ url_for('dna_lab') }}">&#x1F9EC; DNA Lab</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'genome' %}active{% endif %}"
+             href="{{ url_for('genome') }}" title="Lens Genome Sequencer">&#x1F9EC; Genome</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'stock_exchange' %}active{% endif %}"
+             href="{{ url_for('stock_exchange') }}">&#x1F4C8; Stock Exchange</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'constellation' %}active{% endif %}"
+             href="{{ url_for('constellation') }}">&#x2728; Constellation</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'universe' %}active{% endif %}"
+             href="{{ url_for('universe') }}">&#x1F30C; Universe</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'seismograph' %}active{% endif %}"
+             href="{{ url_for('seismograph') }}">&#x26A1; Seismograph</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'qr_scanner' %}active{% endif %}"
+             href="{{ url_for('qr_scanner') }}">&#x1F4F7; QR Scanner</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'speed_dating' %}active{% endif %}"
+             href="{{ url_for('speed_dating') }}">&#x1F498; Speed Dating</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'neural_brain' %}active{% endif %}"
+             href="{{ url_for('neural_brain') }}"><i class="bi bi-cpu-fill me-1"></i>Neural Brain</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'temporal' %}active{% endif %}"
+             href="{{ url_for('temporal') }}">&#x23F1; Time Travel</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'health_dashboard' %}active{% endif %}"
+             href="{{ url_for('health_dashboard') }}"><i class="bi bi-heart-pulse me-1"></i>Health</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'waste_dashboard' %}active{% endif %}"
+             href="{{ url_for('waste_dashboard') }}"><i class="bi bi-x-circle me-1"></i>Waste</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'dead_zone' %}active{% endif %}"
+             href="{{ url_for('dead_zone') }}">&#x2620; Dead Zone</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'forecast' %}active{% endif %}"
+             href="{{ url_for('forecast') }}"><i class="bi bi-calendar-check me-1"></i>Forecast</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'predictions' %}active{% endif %}"
+             href="{{ url_for('predictions') }}" title="Predictive Demand Forecasting">
+            &#x1F52E; Predictions
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint in ['shift_log_list','shift_log_today','shift_log_detail'] %}active{% endif %}"
+             href="{{ url_for('shift_log_today') }}" id="shiftLogNavLink">
+            <i class="bi bi-journal-bookmark me-1"></i>Shift Log
+            <span id="shiftLogBadge" class="badge bg-danger ms-1 d-none"
+                  style="font-size:0.65rem;vertical-align:middle;"></span>
+          </a>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle {% if request.endpoint in ['import_csv','import_csv_confirm','labels','labels_print','label_qr_drawer','label_qr_lens','export_csv_template','tools','tools_compare'] %}active{% endif %}"
+             href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-tools me-1"></i>Tools
+          </a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li>
+              <a class="dropdown-item {% if request.endpoint in ['tools','tools_compare'] %}active{% endif %}"
+                 href="{{ url_for('tools') }}">
+                <i class="bi bi-calculator me-2"></i>Rx Tools &amp; Calculators
+              </a>
+            </li>
+            <li><hr class="dropdown-divider" /></li>
+            <li>
+              <a class="dropdown-item {% if request.endpoint in ['import_csv','import_csv_confirm','export_csv_template'] %}active{% endif %}"
+                 href="{{ url_for('import_csv') }}">
+                <i class="bi bi-upload me-2"></i>Bulk CSV Import
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item {% if request.endpoint in ['labels','labels_print','label_qr_drawer','label_qr_lens'] %}active{% endif %}"
+                 href="{{ url_for('labels') }}">
+                <i class="bi bi-upc-scan me-2"></i>Label Generator
+              </a>
+            </li>
+          </ul>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'mission_control' %}active{% endif %}"
+             href="{{ url_for('mission_control') }}" style="display:flex;align-items:center;gap:6px;">
+            <span class="mc-live-dot" id="mcNavDot"></span>LIVE
+            <span id="livePulseBadge" class="live-pulse-badge" style="display:none;" title="Transactions in last 60s">
+              <span id="livePulseCount">0</span>
+            </span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'voice_commands' %}active{% endif %}"
+             href="{{ url_for('voice_commands') }}" title="Voice Commands (V)">
+            &#x1F3A4; Voice
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'predict_reorder' %}active{% endif %}"
+             href="{{ url_for('predict_reorder') }}" title="Predictive Reorder AI (P)">
+            &#x1F9E0; Predict
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'briefing' %}active{% endif %}"
+             href="{{ url_for('briefing') }}" title="Morning Briefing">
+            &#x1F4FA; Briefing
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'oracle' %}active{% endif %}"
+             href="{{ url_for('oracle') }}" title="Inventory Oracle (O)">
+            &#x1F52E; Oracle
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'what_if' %}active{% endif %}"
+             href="{{ url_for('what_if') }}" title="What-If Simulator (I)">
+            &#x1F52E; What-If
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'war_game' %}active{% endif %}"
+             href="{{ url_for('war_game') }}" title="Supply Chain War Game">
+            &#x1F3AE; War Game
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'panic_room' %}active{% endif %}"
+             href="{{ url_for('panic_room') }}" title="Panic Room — Emergency Mode (Ctrl+Shift+P)"
+             style="{% if request.endpoint == 'panic_room' %}color:#ff4757;{% endif %}">
+            &#x1F6A8; Panic Room
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'autopilot' %}active{% endif %}"
+             href="{{ url_for('autopilot') }}" title="Inventory Autopilot"
+             id="autopilotNavLink" style="display:flex;align-items:center;gap:5px;">
+            &#x1F916; Autopilot
+            <span id="autopilotNavBadge"
+                  style="display:none;font-size:0.6rem;font-weight:900;letter-spacing:1px;
+                         background:rgba(0,212,255,0.2);border:1px solid #00d4ff;color:#00d4ff;
+                         border-radius:10px;padding:1px 6px;">ON</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'time_machine' %}active{% endif %}"
+             href="{{ url_for('time_machine') }}" title="Time Machine">
+            &#x23F0; Time Machine
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'cabinet_3d' %}active{% endif %}"
+             href="{{ url_for('cabinet_3d') }}" title="3D Cabinet View (3)">
+            &#x1F5C4;&#xFE0F; 3D
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" href="{{ url_for('tv_dashboard') }}" target="_blank" title="TV Broadcast Mode (B)">
+            &#x1F4FA; TV
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link {% if request.endpoint == 'vitals' %}active{% endif %}"
+             href="{{ url_for('vitals') }}" title="Lab Vitals Monitor">
+            &#x1F3E5; Vitals
+          </a>
+        </li>
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle {% if request.endpoint in ['suppliers','supplier_new','supplier_detail','purchase_orders','po_new','po_detail','po_suggested'] %}active{% endif %}"
+             href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-truck me-1"></i>Procurement
+          </a>
+          <ul class="dropdown-menu dropdown-menu-dark">
+            <li>
+              <a class="dropdown-item {% if request.endpoint in ['suppliers','supplier_new','supplier_detail'] %}active{% endif %}"
+                 href="{{ url_for('suppliers') }}">
+                <i class="bi bi-building me-2"></i>Suppliers
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item {% if request.endpoint in ['purchase_orders','po_new','po_detail'] %}active{% endif %}"
+                 href="{{ url_for('purchase_orders') }}">
+                <i class="bi bi-receipt me-2"></i>Purchase Orders
+              </a>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <a class="dropdown-item {% if request.endpoint == 'po_suggested' %}active{% endif %}"
+                 href="{{ url_for('po_suggested') }}">
+                <i class="bi bi-magic me-2"></i>Smart Reorder
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="{{ url_for('index') }}#darkMatterWidget"
+                 onclick="setTimeout(function(){var el=document.getElementById('darkMatterWidget');if(el)el.querySelector('.card-header').click();},200)">
+                &#x1F311; Dark Matter
+              </a>
+            </li>
+          </ul>
+        </li>
       </ul>
-      <a href="{{ url_for('add_lens') }}" class="btn btn-light btn-sm">
-        <i class="bi bi-plus-circle me-1"></i>Add Lens
-      </a>
+      <div class="d-flex align-items-center gap-2 ms-2">
+        <!-- Panic Room Button -->
+        <a id="panicRoomNavBtn" href="/panic-room"
+           title="Panic Room — Emergency Mode (Ctrl+Shift+P)"
+           style="background:rgba(180,0,0,0.15); border:2px solid rgba(255,0,0,0.4);
+                  color:#ff4757; border-radius:8px; padding:4px 14px;
+                  font-size:0.82rem; font-weight:900; letter-spacing:2px;
+                  cursor:pointer; display:flex; align-items:center; gap:6px;
+                  line-height:1; text-decoration:none; white-space:nowrap;
+                  text-transform:uppercase; transition:all 0.2s;">
+          &#x1F6A8; <span class="d-none d-lg-inline">PANIC</span>
+          <span id="panicBadge" style="display:none; font-size:0.6rem; font-weight:900;
+                background:rgba(255,0,0,0.3); border:1px solid #ff0000; color:#ff0000;
+                border-radius:10px; padding:1px 6px;"></span>
+        </a>
+
+        <!-- War Room Button -->
+        <button id="warRoomNavBtn" type="button" onclick="toggleWarRoom()" title="Toggle War Room Mode (W)">
+          &#x2694;&#xFE0F; <span class="d-none d-lg-inline">WAR ROOM</span>
+        </button>
+
+        <!-- Beast Mode Button -->
+        <button id="beastModeBtn" class="btn btn-sm btn-outline-warning me-2"
+                onclick="toggleBeastMode()" title="Toggle Beast Mode (Shift+B)">
+          &#x26A1; <span class="d-none d-lg-inline">Beast Mode</span>
+        </button>
+
+        <!-- Sound Toggle -->
+        <button id="soundToggleBtn" class="btn btn-sm me-1"
+                onclick="if(window.soundSystem) soundSystem.toggle(); else if(window.toggleSound) toggleSound();"
+                title="Sound ON (S to toggle)"
+                style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; border-radius:20px; padding:0.3rem 0.6rem; font-size:0.75rem;">
+          <i class="bi bi-volume-up-fill" id="soundToggleIcon"></i>
+        </button>
+
+        <a href="{{ url_for('report') }}" class="btn btn-sm me-1"
+           title="Generate PDF Report"
+           style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.2); color:#e2e8f0; border-radius:20px; padding:0.3rem 0.75rem; font-size:0.78rem; text-decoration:none; display:inline-flex; align-items:center; gap:5px;">
+          <i class="bi bi-file-earmark-text"></i> Report
+        </a>
+        <a href="{{ url_for('add_lens') }}" class="btn btn-light btn-sm">
+          <i class="bi bi-plus-circle me-1"></i>Add Lens
+        </a>
+        <button id="darkModeToggle" type="button" title="Toggle dark mode">
+          <i class="bi bi-moon-fill" id="darkModeIcon"></i>
+          <span id="darkModeLabel">Dark</span>
+        </button>
+
+        <!-- Voice Command Button -->
+        <button id="voiceBtn" class="btn btn-sm position-relative voice-btn voice-btn-idle me-1"
+                onclick="voiceSystem && voiceSystem.toggle()"
+                title="Voice Commands (Alt+V)">
+          <i class="bi bi-mic" id="voiceBtnIcon"></i>
+          <span id="voicePulse" class="position-absolute d-none" style="pointer-events:none;"></span>
+        </button>
+        <!-- Voice Waveform (shown when listening) -->
+        <div id="voiceWaveform" class="d-none me-2">
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        </div>
+
+        <!-- Notification Bell Dropdown -->
+        <div class="nav-item dropdown">
+          <button class="btn btn-link nav-link position-relative p-1" id="notifBtn"
+                  data-bs-toggle="dropdown" aria-expanded="false"
+                  title="Notifications">
+            <i class="bi bi-bell-fill fs-5"></i>
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                  id="notifBadge" style="display:none; font-size:0.6rem; min-width:1.1em;"></span>
+          </button>
+          <div class="dropdown-menu dropdown-menu-end p-0" id="notifDropdown"
+               style="width:360px; max-height:480px; overflow-y:auto;">
+            <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom notif-header">
+              <strong style="font-size:0.95rem;">Notifications</strong>
+              <button class="btn btn-sm btn-link text-muted p-0" id="markAllRead"
+                      style="font-size:0.8rem; text-decoration:none;">Mark all read</button>
+            </div>
+            <div id="notifList">
+              <div class="text-center text-muted py-4" style="font-size:0.85rem;">
+                <i class="bi bi-hourglass-split me-1"></i>Loading...
+              </div>
+            </div>
+            <div class="border-top px-3 py-2 text-center notif-footer">
+              <a href="/notifications" class="text-decoration-none"
+                 style="font-size:0.82rem;">View all notifications</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Technician Selector -->
+        <button id="techSelectorBtn" type="button"
+                data-bs-toggle="modal" data-bs-target="#techSelectorModal"
+                title="Select active technician"
+                style="background:rgba(255,255,255,0.1); border:1.5px solid rgba(255,255,255,0.25);
+                       color:rgba(255,255,255,0.9); border-radius:20px; padding:4px 12px;
+                       font-size:0.85rem; cursor:pointer; display:flex; align-items:center;
+                       gap:6px; line-height:1; white-space:nowrap; max-width:180px; overflow:hidden;">
+          <span id="techSelectorEmoji" style="font-size:1rem; flex-shrink:0;">&#x1F464;</span>
+          <span id="techSelectorLabel" class="text-truncate">Select Tech</span>
+          <span id="techSelectorLevel" class="d-none"
+                style="background:rgba(255,215,0,0.25);border-radius:10px;padding:1px 6px;
+                       font-size:0.7rem;font-weight:700;color:#ffd700;flex-shrink:0;"></span>
+        </button>
+
+        <!-- Leaderboard link -->
+        <a href="{{ url_for('leaderboard') }}"
+           title="Leaderboard"
+           style="background:rgba(255,215,0,0.12); border:1.5px solid rgba(255,215,0,0.3);
+                  color:rgba(255,215,0,0.9); border-radius:20px; padding:4px 12px;
+                  font-size:0.85rem; cursor:pointer; display:flex; align-items:center;
+                  gap:5px; line-height:1; text-decoration:none; white-space:nowrap;">
+          &#x1F3C6; <span class="d-none d-lg-inline">Board</span>
+        </a>
+
+        <!-- Lottery button -->
+        <button class="btn btn-sm" onclick="openLottery()" title="Lens Lottery"
+                style="background:none; border:1px solid rgba(255,200,0,0.3); color:#ffd700;
+                       padding:4px 10px; border-radius:8px; white-space:nowrap;">
+          &#x1F3B0; <span class="d-none d-lg-inline">Lottery</span>
+        </button>
+
+        <button class="shortcuts-hint" type="button"
+                data-bs-toggle="modal" data-bs-target="#keyboardShortcutsModal"
+                title="Keyboard shortcuts">
+          <span class="badge-key">?</span>
+          <span class="d-none d-lg-inline">Shortcuts</span>
+        </button>
+      </div>
     </div>
   </div>
 </nav>
+
+<div id="status-bar">
+  <div class="status-item">
+    <span class="status-dot online"></span>
+    <span>System Online</span>
+  </div>
+  <div class="status-item">
+    <i class="bi bi-person-circle"></i>
+    <span id="statusTechName">{{ session.get('technician_name', 'No Tech Selected') }}</span>
+  </div>
+  <div class="status-item" id="statusTime">
+    <i class="bi bi-clock"></i>
+    <span id="statusClock"></span>
+  </div>
+  <!-- Power Hour Indicator -->
+  <div id="powerHourIndicator" class="status-item" style="display:none;color:#ffd700;font-weight:bold;font-size:0.7rem;animation:text-flicker 0.5s infinite;">
+    &#x26A1; POWER HOUR
+  </div>
+
+  <!-- Autopilot Indicator -->
+  <div id="autopilotStatusIndicator" class="status-item" style="display:none;font-size:0.7rem;font-weight:700;letter-spacing:1px;color:#00d4ff;">
+    &#x1F916; AUTOPILOT ON
+  </div>
+
+  <div class="status-item ms-auto" id="statusSocketState">
+    <span class="status-dot warning" id="socketStatusDot"></span>
+    <span id="socketStatusText">Connecting...</span>
+  </div>
+  <div class="status-item" style="display:flex;align-items:center;gap:6px;">
+    <canvas id="heartbeatCanvas" width="80" height="24" style="opacity:0.8;"></canvas>
+  </div>
+  <div class="status-item">
+    <a id="defconDisplay" class="defcon-indicator defcon-5"
+       href="/war-game" title="Loading DEFCON status...">
+      <span>DEFCON</span><span>...</span>
+    </a>
+  </div>
+</div>
+<script>
+  // Live clock in status bar
+  function updateClock() {
+    var now = new Date();
+    var el = document.getElementById('statusClock');
+    if (el) el.textContent = now.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // DEFCON status updater
+  async function updateDefcon() {
+    try {
+      const res = await fetch('/api/defcon');
+      const d = await res.json();
+      const el = document.getElementById('defconDisplay');
+      if (!el) return;
+      el.className = 'defcon-indicator defcon-' + d.level;
+      el.innerHTML = '<span>DEFCON ' + d.level + '</span><span>' + d.label + '</span>';
+      el.title = d.description;
+
+      // If DEFCON 1 or 2, add page-level alert banner
+      if (d.level <= 2 && !document.getElementById('defconAlert')) {
+        const alert = document.createElement('div');
+        alert.id = 'defconAlert';
+        alert.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99998;background:linear-gradient(90deg,#ff0000,#ff4400,#ff0000);background-size:200% 100%;animation:fire-gradient 2s linear infinite;padding:6px;text-align:center;font-weight:bold;color:white;letter-spacing:2px;font-size:0.85rem;';
+        alert.innerHTML = '&#9888;&#65039; DEFCON ' + d.level + ' &mdash; ' + d.description + ' <button onclick="this.parentElement.remove()" style="background:none;border:none;color:white;margin-left:16px;cursor:pointer;">&#10005;</button>';
+        document.body.prepend(alert);
+      } else if (d.level > 2) {
+        const existing = document.getElementById('defconAlert');
+        if (existing) existing.remove();
+      }
+    } catch(e) {}
+  }
+  document.addEventListener('DOMContentLoaded', function() {
+    updateDefcon();
+    setInterval(updateDefcon, 60000);
+  });
+</script>
+
+<script>
+/* ── Inventory Heartbeat Widget ──────────────────────────────────────────────── */
+(function () {
+  var HB_WIDTH = 80, HB_HEIGHT = 24;
+  var hbData = [];
+  var hbPhase = 0;
+
+  function generateHeartbeatPoint(phase) {
+    var p = phase % (Math.PI * 2);
+    if (p < 0.3) return 0;
+    if (p < 0.4) return -0.2;
+    if (p < 0.5) return 1.0;
+    if (p < 0.6) return -0.3;
+    if (p < 0.8) return 0;
+    if (p < 1.0) return 0.2;
+    if (p < 1.2) return 0.15;
+    if (p < 1.4) return 0;
+    return 0;
+  }
+
+  function drawHeartbeat() {
+    var canvas = document.getElementById('heartbeatCanvas');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, HB_WIDTH, HB_HEIGHT);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(0, 0, HB_WIDTH, HB_HEIGHT);
+    ctx.beginPath();
+    ctx.strokeStyle = '#00ff88';
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = '#00ff88';
+    ctx.shadowBlur = 4;
+    var speed = window._labHeartbeatSpeed || 0.08;
+    if (hbData.length > HB_WIDTH) hbData.shift();
+    hbPhase += speed;
+    hbData.push(generateHeartbeatPoint(hbPhase));
+    hbData.forEach(function (val, i) {
+      var x = i;
+      var y = HB_HEIGHT / 2 - val * (HB_HEIGHT * 0.4);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    requestAnimationFrame(drawHeartbeat);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    drawHeartbeat();
+    async function adjustHeartbeatSpeed() {
+      try {
+        var res = await fetch('/api/vitals');
+        var d = await res.json();
+        var activity = (d.throughput && d.throughput.transactions_today) ? d.throughput.transactions_today : 0;
+        window._labHeartbeatSpeed = Math.max(0.04, Math.min(0.2, 0.04 + activity * 0.005));
+      } catch (e) {}
+    }
+    adjustHeartbeatSpeed();
+    setInterval(adjustHeartbeatSpeed, 30000);
+  });
+})();
+</script>
 
 <div class="container-fluid py-4 px-4">
   {% with messages = get_flashed_messages(with_categories=true) %}
@@ -74,7 +1685,2870 @@
   {% block content %}{% endblock %}
 </div>
 
+<!-- ── Lens Lottery Modal ──────────────────────────────────────────────────── -->
+<div class="modal fade" id="lotteryModal" tabindex="-1" aria-labelledby="lotteryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#000814; border:1px solid rgba(255,200,0,0.3);">
+      <div class="modal-header" style="border-color:rgba(255,200,0,0.2);">
+        <h5 class="modal-title" id="lotteryModalLabel" style="color:#ffd700;">&#x1F3B0; LENS LOTTERY</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body text-center" id="lotteryBody">
+        <p class="text-muted">Spin to get assigned a random lens to physically verify!</p>
+        <p class="text-muted small">Found a discrepancy? Report it honestly for BONUS XP.</p>
+        <button class="btn btn-warning btn-lg" onclick="spinLottery()" id="spinBtn">&#x1F3B0; SPIN</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Keyboard Shortcuts Modal ────────────────────────────────────────────── -->
+<div class="modal fade" id="keyboardShortcutsModal" tabindex="-1" aria-labelledby="shortcutsModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="shortcutsModalLabel">
+          <i class="bi bi-keyboard me-2 text-primary"></i>Keyboard Shortcuts
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body px-4 pb-4">
+
+        <div class="shortcuts-section-header">Navigation</div>
+        <table class="table table-sm shortcuts-table mb-0">
+          <tbody>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">i</span>
+              </td>
+              <td class="text-muted">Go to Dashboard</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">s</span>
+              </td>
+              <td class="text-muted">Go to Search Rx</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">l</span>
+              </td>
+              <td class="text-muted">Go to Low Stock</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">j</span>
+              </td>
+              <td class="text-muted">Go to Jobs</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">a</span>
+              </td>
+              <td class="text-muted">Go to Analytics</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">d</span>
+              </td>
+              <td class="text-muted">Go to Drawer Map</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">h</span>
+              </td>
+              <td class="text-muted">Go to Health Dashboard</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">p</span>
+              </td>
+              <td class="text-muted">Go to Shift Log</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">g</span>&nbsp;<span class="kbd-key">t</span>
+              </td>
+              <td class="text-muted">Go to Rx Tools</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">3</span></td>
+              <td class="text-muted">Go to 3D Cabinet View</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="shortcuts-section-header mt-2">Pages</div>
+        <table class="table table-sm shortcuts-table mb-0">
+          <tbody>
+            <tr>
+              <td><span class="kbd-key">&#x23F1;</span></td>
+              <td class="text-muted">Time Travel (temporal analysis)</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x1F5FA;</span></td>
+              <td class="text-muted">3D Drawer Map</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x1F9EC;</span></td>
+              <td class="text-muted">DNA Lab &amp; Genome Sequencer</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x2728;</span></td>
+              <td class="text-muted">Constellation view</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x1F52E;</span></td>
+              <td class="text-muted">Predictions / Demand Forecasting</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x1F3E5;</span></td>
+              <td class="text-muted">Vitals monitor</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x1F3AE;</span></td>
+              <td class="text-muted">Supply Chain War Game</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">&#x1F916;</span></td>
+              <td class="text-muted">Inventory Autopilot</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="shortcuts-section-header mt-2">Actions</div>
+        <table class="table table-sm shortcuts-table mb-0">
+          <tbody>
+            <tr>
+              <td><span class="kbd-key">n</span></td>
+              <td class="text-muted">Add new lens blank</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">/</span></td>
+              <td class="text-muted">Focus search input</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="shortcuts-section-header mt-2">Interface</div>
+        <table class="table table-sm shortcuts-table mb-0">
+          <tbody>
+            <tr>
+              <td><span class="kbd-key">?</span></td>
+              <td class="text-muted">Show this help modal</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">W</span></td>
+              <td class="text-muted">Toggle War Room Mode</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">Shift+B</span></td>
+              <td class="text-muted">Toggle Beast Mode</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">B</span></td>
+              <td class="text-muted">Toggle Boss Battle (Jobs page) / TV Mode</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">V</span></td>
+              <td class="text-muted">Toggle Voice Command widget</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">O</span></td>
+              <td class="text-muted">Toggle Inventory Oracle chat</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">I</span></td>
+              <td class="text-muted">Open What-If Simulator</td>
+            </tr>
+            <tr>
+              <td><span class="kbd-key">P</span></td>
+              <td class="text-muted">Open Predictive Reorder AI</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="kbd-key">Ctrl</span>+<span class="kbd-key">Shift</span>+<span class="kbd-key">P</span>
+              </td>
+              <td class="text-muted">Open Panic Room (emergency mode)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="mt-3 pt-2 border-top text-muted" style="font-size:0.78rem;">
+          <i class="bi bi-info-circle me-1"></i>
+          Shortcuts are disabled when typing in an input field.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── War Room Command Center Modal ─────────────────────────────────────── -->
+<div class="modal fade" id="warRoomModal" tabindex="-1" aria-labelledby="warRoomModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-xl">
+    <div class="modal-content" id="warRoomModalContent">
+      <div class="modal-header" style="background:linear-gradient(135deg,#1a0000,#2a0000); border-bottom:1px solid #ff3333;">
+        <div class="d-flex align-items-center gap-3 w-100">
+          <h4 class="modal-title mb-0" id="warRoomModalLabel"
+              style="color:#ff4444; font-weight:900; letter-spacing:3px; text-transform:uppercase;">
+            &#x1F6A8; Rush Job Command Center
+          </h4>
+          <span id="warRoomClock"
+                style="font-family:monospace; font-size:1.1rem; color:#ff6666; font-weight:700;
+                       background:#1a0000; border:1px solid #440000; border-radius:6px; padding:2px 10px;"></span>
+          <div class="ms-auto d-flex gap-2">
+            <button class="btn btn-sm" style="background:#660000; border:1px solid #ff3333; color:#ff9999;"
+                    onclick="refreshWarRoomData()" title="Refresh data">
+              <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+            </button>
+            <button class="btn btn-sm" style="background:#440000; border:1px solid #cc0000; color:#ff6666;"
+                    data-bs-dismiss="modal">
+              <i class="bi bi-x-lg me-1"></i>Close
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body" style="background:#0a0000; padding:1.25rem;">
+        <!-- Stat row -->
+        <div class="row g-3 mb-3" id="warRoomStats">
+          <div class="col-6 col-md-3">
+            <div class="war-room-stat-card">
+              <div class="wrs-value" id="wrsRushCount">--</div>
+              <div class="wrs-label">Rush Jobs</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="war-room-stat-card">
+              <div class="wrs-value" id="wrsTotalPending">--</div>
+              <div class="wrs-label">Total Pending</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="war-room-stat-card">
+              <div class="wrs-value" id="wrsCriticalStock">--</div>
+              <div class="wrs-label">Critical Stock</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="war-room-stat-card">
+              <div class="wrs-value" id="wrsMaxWait">--</div>
+              <div class="wrs-label">Max Wait (min)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rush Jobs Table -->
+        <div class="mb-3">
+          <h6 style="color:#ff6666; letter-spacing:2px; text-transform:uppercase; font-size:0.75rem; margin-bottom:0.6rem;">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>Rush Jobs — Action Required
+          </h6>
+          <div class="table-responsive">
+            <table class="table table-dark table-sm" id="warRoomJobsTable">
+              <thead>
+                <tr>
+                  <th>Job #</th>
+                  <th>Patient</th>
+                  <th>OD Sph</th>
+                  <th>OS Sph</th>
+                  <th>Status</th>
+                  <th>Waiting</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="warRoomJobsBody">
+                <tr>
+                  <td colspan="7" class="text-center" style="color:#664444; padding:2rem;">
+                    <i class="bi bi-hourglass-split me-2"></i>Loading...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Critical Stock Table -->
+        <div>
+          <h6 style="color:#ff6666; letter-spacing:2px; text-transform:uppercase; font-size:0.75rem; margin-bottom:0.6rem;">
+            <i class="bi bi-archive-fill me-2"></i>Critical Stock Levels
+          </h6>
+          <div class="table-responsive">
+            <table class="table table-dark table-sm" id="warRoomStockTable">
+              <thead>
+                <tr>
+                  <th>Drawer</th>
+                  <th>Material</th>
+                  <th>Qty</th>
+                  <th>Reorder Point</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="warRoomStockBody">
+                <tr>
+                  <td colspan="5" class="text-center" style="color:#664444; padding:2rem;">
+                    <i class="bi bi-hourglass-split me-2"></i>Loading...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="background:#0d0000; border-top:1px solid #330000; justify-content:space-between;">
+        <div style="color:#664444; font-size:0.78rem; letter-spacing:1px;">
+          <i class="bi bi-clock me-1"></i>Last refreshed: <span id="warRoomLastRefresh">--</span>
+        </div>
+        <button class="btn btn-danger btn-sm fw-bold" onclick="toggleWarRoom(); bootstrap.Modal.getInstance(document.getElementById('warRoomModal')).hide();"
+                style="letter-spacing:2px; text-transform:uppercase;">
+          &#x1F6AB; Stand Down
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+/* ── Dark Mode ───────────────────────────────────────────────────────────────── */
+(function () {
+  const html   = document.documentElement;
+  const btn    = document.getElementById('darkModeToggle');
+  const icon   = document.getElementById('darkModeIcon');
+  const label  = document.getElementById('darkModeLabel');
+  const STORE  = 'lens-inv-theme';
+
+  function applyTheme(theme) {
+    html.setAttribute('data-theme', theme);
+    if (theme === 'dark') {
+      icon.className  = 'bi bi-sun-fill';
+      label.textContent = 'Light';
+      btn.title = 'Switch to light mode';
+    } else {
+      icon.className  = 'bi bi-moon-fill';
+      label.textContent = 'Dark';
+      btn.title = 'Switch to dark mode';
+    }
+    // Notify analytics charts if they are on the page
+    document.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
+  }
+
+  // Read saved preference, fall back to system preference
+  const saved = localStorage.getItem(STORE);
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const initial = saved ? saved : (prefersDark ? 'dark' : 'light');
+  applyTheme(initial);
+
+  btn.addEventListener('click', function () {
+    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(STORE, next);
+    applyTheme(next);
+  });
+})();
+</script>
+
+<script>
+/* ── Soundscape Engine (Web Audio API — no files needed) ─────────────────────── */
+(function () {
+  var audioCtx = null;
+
+  function getAudioCtx() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioCtx;
+  }
+
+  var soundEnabled = localStorage.getItem('soundEnabled') !== 'false';
+
+  var SOUNDS = {
+    // Stock received — pleasant ascending chime
+    'receive': function (ctx) {
+      [523.25, 659.25, 783.99, 1046.50].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        var t = ctx.currentTime + i * 0.12;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.3, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        osc.start(t); osc.stop(t + 0.4);
+      });
+    },
+    // Job complete — victory fanfare
+    'complete': function (ctx) {
+      [[523, 0], [659, 0.15], [784, 0.3], [1047, 0.45], [1319, 0.55]].forEach(function (pair) {
+        var freq = pair[0], delay = pair[1];
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'triangle';
+        var t = ctx.currentTime + delay;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.2, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        osc.start(t); osc.stop(t + 0.5);
+      });
+    },
+    // Low stock warning — descending alert tone
+    'warning': function (ctx) {
+      [880, 660, 440].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        var t = ctx.currentTime + i * 0.15;
+        gain.gain.setValueAtTime(0.1, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        osc.start(t); osc.stop(t + 0.3);
+      });
+    },
+    // War room alarm — urgent descending sawtooth
+    'alarm': function (ctx) {
+      for (var i = 0; i < 3; i++) {
+        (function (idx) {
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.type = 'sawtooth';
+          var start = ctx.currentTime + idx * 0.4;
+          osc.frequency.setValueAtTime(880, start);
+          osc.frequency.linearRampToValueAtTime(440, start + 0.3);
+          gain.gain.setValueAtTime(0.2, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+          osc.start(start);
+          osc.stop(start + 0.35);
+        })(i);
+      }
+    },
+    // Achievement unlocked — magical jingle
+    'achievement': function (ctx) {
+      [523, 784, 1047, 1319, 1568].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        var t = ctx.currentTime + i * 0.08;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.25, t + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+        osc.start(t); osc.stop(t + 0.6);
+      });
+    },
+    // Level up — triumphant ascending
+    'levelup': function (ctx) {
+      [[523, 0], [659, 0.1], [784, 0.2], [880, 0.3], [1047, 0.4], [1319, 0.5], [1568, 0.6]].forEach(function (pair) {
+        var freq = pair[0], delay = pair[1];
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'triangle';
+        var t = ctx.currentTime + delay;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.2, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+        osc.start(t); osc.stop(t + 0.8);
+      });
+    },
+    // Dismiss / exit war room
+    'dismiss': function (ctx) {
+      [440, 330, 220].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        var t = ctx.currentTime + i * 0.1;
+        gain.gain.setValueAtTime(0.2, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        osc.start(t); osc.stop(t + 0.3);
+      });
+    },
+    // Waste logged — sad descending
+    'waste': function (ctx) {
+      [440, 415, 392, 370].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        var t = ctx.currentTime + i * 0.2;
+        gain.gain.setValueAtTime(0.15, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+        osc.start(t); osc.stop(t + 0.4);
+      });
+    },
+  };
+
+  window.playSound = function (type) {
+    if (!soundEnabled) return;
+    try {
+      var ctx = getAudioCtx();
+      if (SOUNDS[type]) SOUNDS[type](ctx);
+    } catch (e) {
+      // Audio not available — silent fail
+    }
+  };
+
+  window.toggleSound = function () {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem('soundEnabled', soundEnabled);
+    var btn = document.getElementById('soundToggleBtn');
+    if (btn) btn.textContent = soundEnabled ? '\uD83D\uDD0A' : '\uD83D\uDD07';
+  };
+
+  // Restore initial button state
+  var _soundBtn = document.getElementById('soundToggleBtn');
+  if (_soundBtn) _soundBtn.textContent = soundEnabled ? '\uD83D\uDD0A' : '\uD83D\uDD07';
+})();
+</script>
+
+<script>
+/* ── War Room Mode ───────────────────────────────────────────────────────────── */
+var warRoomActive = false;
+var warRoomTimer = null;
+var warRoomModal = null;
+
+function showWarRoomModal() {
+  if (!warRoomModal) {
+    warRoomModal = new bootstrap.Modal(document.getElementById('warRoomModal'), { keyboard: true });
+  }
+  refreshWarRoomData();
+  warRoomModal.show();
+  // Start war room clock inside modal
+  var clockEl = document.getElementById('warRoomClock');
+  if (clockEl) {
+    (function tickClock() {
+      if (!warRoomActive) { clockEl.textContent = ''; return; }
+      clockEl.textContent = new Date().toLocaleTimeString();
+      setTimeout(tickClock, 1000);
+    })();
+  }
+}
+
+function refreshWarRoomData() {
+  var jobsBody  = document.getElementById('warRoomJobsBody');
+  var stockBody = document.getElementById('warRoomStockBody');
+  var lastRefEl = document.getElementById('warRoomLastRefresh');
+
+  if (jobsBody) {
+    jobsBody.innerHTML = '<tr><td colspan="7" class="text-center" style="color:#664444;padding:1rem;">' +
+      '<i class="bi bi-hourglass-split me-1"></i>Loading...</td></tr>';
+  }
+  if (stockBody) {
+    stockBody.innerHTML = '<tr><td colspan="5" class="text-center" style="color:#664444;padding:1rem;">' +
+      '<i class="bi bi-hourglass-split me-1"></i>Loading...</td></tr>';
+  }
+
+  fetch('/api/war-room-status')
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      // Update stat cards
+      var rushCount = data.rush_jobs ? data.rush_jobs.length : 0;
+      var critCount = data.critical_stock ? data.critical_stock.length : 0;
+      var maxWait   = 0;
+      if (data.rush_jobs && data.rush_jobs.length) {
+        data.rush_jobs.forEach(function (j) {
+          if (j.minutes_waiting > maxWait) maxWait = j.minutes_waiting;
+        });
+      }
+      var el;
+      el = document.getElementById('wrsRushCount');    if (el) el.textContent = rushCount;
+      el = document.getElementById('wrsTotalPending'); if (el) el.textContent = data.total_pending || 0;
+      el = document.getElementById('wrsCriticalStock'); if (el) el.textContent = critCount;
+      el = document.getElementById('wrsMaxWait');      if (el) el.textContent = maxWait;
+
+      // Render rush jobs
+      if (jobsBody) {
+        if (!data.rush_jobs || data.rush_jobs.length === 0) {
+          jobsBody.innerHTML = '<tr><td colspan="7" class="text-center" style="color:#664444;padding:1.5rem;">' +
+            '<i class="bi bi-check-circle me-1"></i>No rush jobs outstanding</td></tr>';
+        } else {
+          jobsBody.innerHTML = data.rush_jobs.map(function (j) {
+            var urgencyClass = j.minutes_waiting > 60 ? 'badge-rush-waiting' : 'badge-rush-ok';
+            var waitStr = j.minutes_waiting > 60
+              ? Math.floor(j.minutes_waiting / 60) + 'h ' + (j.minutes_waiting % 60) + 'm'
+              : j.minutes_waiting + 'm';
+            var statusBadgeColor = {
+              'pending':   '#553300',
+              'matched':   '#335500',
+              'pulled':    '#003355',
+              'surfacing': '#330055',
+            }[j.status] || '#333333';
+            return '<tr>' +
+              '<td><a href="/jobs/' + j.id + '" style="color:#ff9999; text-decoration:none;" target="_blank">' +
+                escWarRoom(j.job_number || '#' + j.id) + '</a></td>' +
+              '<td style="font-weight:600;">' + escWarRoom(j.patient_name || 'Unknown') + '</td>' +
+              '<td><code style="color:#ff9999;">' + escWarRoom(j.od_sphere != null ? j.od_sphere : '--') + '</code></td>' +
+              '<td><code style="color:#ff9999;">' + escWarRoom(j.os_sphere != null ? j.os_sphere : '--') + '</code></td>' +
+              '<td><span class="badge" style="background:' + statusBadgeColor + ';color:#ff9999;text-transform:uppercase;letter-spacing:1px;font-size:0.65rem;">' +
+                escWarRoom(j.status) + '</span></td>' +
+              '<td><span class="badge ' + urgencyClass + '" style="font-size:0.75rem;">' + escWarRoom(waitStr) + '</span></td>' +
+              '<td><a href="/jobs/' + j.id + '" class="btn btn-sm fw-bold" target="_blank" ' +
+                'style="background:#cc0000;border:1px solid #ff3333;color:#fff;letter-spacing:1px;font-size:0.72rem;padding:3px 10px;">' +
+                'PULL NOW</a></td>' +
+              '</tr>';
+          }).join('');
+        }
+      }
+
+      // Render critical stock
+      if (stockBody) {
+        if (!data.critical_stock || data.critical_stock.length === 0) {
+          stockBody.innerHTML = '<tr><td colspan="5" class="text-center" style="color:#664444;padding:1.5rem;">' +
+            '<i class="bi bi-check-circle me-1"></i>No critical stock items</td></tr>';
+        } else {
+          stockBody.innerHTML = data.critical_stock.map(function (l) {
+            var pct = l.reorder_point > 0 ? Math.round((l.quantity / l.reorder_point) * 100) : 0;
+            var qtyColor = l.quantity === 0 ? '#ff2222' : '#ff6666';
+            return '<tr>' +
+              '<td><span class="badge" style="background:#330000;color:#ff9999;border:1px solid #440000;">' +
+                escWarRoom(l.drawer_location || '--') + '</span></td>' +
+              '<td>' + escWarRoom(l.material || '--') + '</td>' +
+              '<td style="font-weight:900;color:' + qtyColor + ';font-size:1.1rem;">' + l.quantity + '</td>' +
+              '<td style="color:#664444;">' + (l.reorder_point || '--') + '</td>' +
+              '<td><a href="/purchase-orders/new" class="btn btn-sm" target="_blank" ' +
+                'style="background:#330000;border:1px solid #660000;color:#ff9999;font-size:0.72rem;padding:3px 10px;letter-spacing:1px;">' +
+                'REORDER</a></td>' +
+              '</tr>';
+          }).join('');
+        }
+      }
+
+      if (lastRefEl) lastRefEl.textContent = new Date().toLocaleTimeString();
+    })
+    .catch(function () {
+      if (jobsBody) jobsBody.innerHTML = '<tr><td colspan="7" class="text-center" style="color:#664444;padding:1rem;">' +
+        '<i class="bi bi-wifi-off me-1"></i>Could not load data</td></tr>';
+      if (stockBody) stockBody.innerHTML = '<tr><td colspan="5" class="text-center" style="color:#664444;padding:1rem;">' +
+        '<i class="bi bi-wifi-off me-1"></i>Could not load data</td></tr>';
+    });
+}
+
+function escWarRoom(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function toggleWarRoom() {
+  warRoomActive = !warRoomActive;
+  document.body.classList.toggle('war-room', warRoomActive);
+  localStorage.setItem('warRoom', warRoomActive);
+
+  if (warRoomActive) {
+    window.playSound('alarm');
+    showWarRoomModal();
+    document.getElementById('warRoomBanner').innerHTML =
+      '&#x1F6A8; WAR ROOM ACTIVE &mdash; RUSH JOB MODE &mdash; ALL HANDS ON DECK &#x1F6A8;';
+    // Start banner countdown timer
+    var seconds = 0;
+    warRoomTimer = setInterval(function () {
+      seconds++;
+      var mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+      var secs = (seconds % 60).toString().padStart(2, '0');
+      var banner = document.getElementById('warRoomBanner');
+      if (banner) {
+        banner.innerHTML = '&#x1F6A8; WAR ROOM ACTIVE &mdash; ' + mins + ':' + secs + ' &mdash; ALL HANDS ON DECK &#x1F6A8;';
+      }
+    }, 1000);
+  } else {
+    window.playSound('dismiss');
+    document.getElementById('warRoomBanner').innerHTML = '';
+    clearInterval(warRoomTimer);
+    warRoomTimer = null;
+  }
+}
+
+// Keyboard shortcut — W key
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'w' || e.key === 'W') {
+    var active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    toggleWarRoom();
+  }
+});
+
+// Restore war room state on page load
+(function () {
+  if (localStorage.getItem('warRoom') === 'true') {
+    warRoomActive = true;
+    document.body.classList.add('war-room');
+    // Restart banner timer
+    document.getElementById('warRoomBanner').innerHTML =
+      '&#x1F6A8; WAR ROOM ACTIVE &mdash; RUSH JOB MODE &mdash; ALL HANDS ON DECK &#x1F6A8;';
+    var seconds = 0;
+    warRoomTimer = setInterval(function () {
+      seconds++;
+      var mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+      var secs = (seconds % 60).toString().padStart(2, '0');
+      var banner = document.getElementById('warRoomBanner');
+      if (banner) {
+        banner.innerHTML = '&#x1F6A8; WAR ROOM ACTIVE &mdash; ' + mins + ':' + secs + ' &mdash; ALL HANDS ON DECK &#x1F6A8;';
+      }
+    }, 1000);
+  }
+})();
+</script>
+
+<script>
+/* ── Keyboard Shortcuts ──────────────────────────────────────────────────────── */
+(function () {
+  const ROUTES = {
+    'i': '/',
+    's': '/search',
+    'l': '/low-stock',
+    'j': '/jobs',
+    'a': '/analytics',
+    'd': '/drawer-map',
+    'h': '/health',
+    'p': '/shift-log/today',
+    't': '/tools',
+    'w': '/what-if',
+  };
+
+  let pendingG = false;      // waiting for second key after "g"
+  let gTimer   = null;       // auto-cancel "g" sequence after 1.5 s
+
+  const shortcutsModal = new bootstrap.Modal(
+    document.getElementById('keyboardShortcutsModal'),
+    { keyboard: true }
+  );
+
+  function isTypingContext(e) {
+    const tag = (e.target || e.srcElement).tagName.toUpperCase();
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return true;
+    if (e.target.isContentEditable) return true;
+    return false;
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (isTypingContext(e)) return;
+    // Ignore modifier-combos (ctrl, alt, meta)
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    const key = e.key;
+
+    // ── "g X" navigation sequences ────────────────────────────────────────
+    if (pendingG) {
+      clearTimeout(gTimer);
+      pendingG = false;
+      if (ROUTES[key]) {
+        e.preventDefault();
+        window.location.href = ROUTES[key];
+      }
+      return;
+    }
+
+    if (key === 'g') {
+      e.preventDefault();
+      pendingG = true;
+      gTimer = setTimeout(function () { pendingG = false; }, 1500);
+      return;
+    }
+
+    // ── Single-key shortcuts ───────────────────────────────────────────────
+    if (key === 'n') {
+      e.preventDefault();
+      window.location.href = '/add';
+      return;
+    }
+
+    if (key === '/') {
+      e.preventDefault();
+      // Try to find a search/power input on the page
+      const candidates = [
+        document.getElementById('power'),
+        document.querySelector('input[name="power"]'),
+        document.querySelector('input[name="search"]'),
+        document.querySelector('input[type="search"]'),
+        document.querySelector('input[type="text"]'),
+        document.querySelector('input[type="number"]'),
+      ];
+      for (const el of candidates) {
+        if (el) { el.focus(); el.select(); break; }
+      }
+      return;
+    }
+
+    if (key === '?') {
+      e.preventDefault();
+      shortcutsModal.show();
+      return;
+    }
+
+    if (key === 'b' || key === 'B') {
+      e.preventDefault();
+      window.open('/tv', '_blank');
+      return;
+    }
+
+    if (key === 'i' || key === 'I') {
+      e.preventDefault();
+      window.location.href = '/what-if';
+      return;
+    }
+
+    if (key === '3') {
+      e.preventDefault();
+      window.location.href = '/3d-cabinet';
+      return;
+    }
+
+    if (key === 'p' || key === 'P') {
+      e.preventDefault();
+      window.location.href = '/predict';
+      return;
+    }
+  });
+})();
+</script>
+
+<script>
+/* ── Shift Log unresolved badge ──────────────────────────────────────────────── */
+(function () {
+  const badge = document.getElementById('shiftLogBadge');
+  if (!badge) return;
+  fetch('/api/shift-log/unresolved')
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.count && data.count > 0) {
+        badge.textContent = data.count;
+        badge.classList.remove('d-none');
+      }
+    })
+    .catch(function () { /* silently ignore — badge is non-critical */ });
+})();
+</script>
+
+<script>
+/* ── Notification Center ─────────────────────────────────────────────────────── */
+(function () {
+  const badge   = document.getElementById('notifBadge');
+  const list    = document.getElementById('notifList');
+  const markBtn = document.getElementById('markAllRead');
+  const dropBtn = document.getElementById('notifBtn');
+
+  const colorMap = {
+    warning: '#ffc107', danger: '#dc3545', success: '#198754',
+    primary: '#0d6efd', info:  '#0dcaf0',  secondary: '#6c757d',
+  };
+
+  function updateBadge(count) {
+    if (count > 0) {
+      badge.textContent = count > 99 ? '99+' : count;
+      badge.style.display = '';
+      badge.classList.add('pulsing');
+    } else {
+      badge.style.display = 'none';
+      badge.classList.remove('pulsing');
+    }
+  }
+
+  function escHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderNotifications(notifs) {
+    if (!notifs || notifs.length === 0) {
+      list.innerHTML = '<div class="text-center text-muted py-4" style="font-size:0.85rem;">' +
+        '<i class="bi bi-bell-slash me-1"></i>No notifications yet</div>';
+      return;
+    }
+    list.innerHTML = notifs.map(function (n) {
+      const unreadClass = n.is_read ? '' : 'unread';
+      const bc = colorMap[n.type_color] || '#6c757d';
+      const newPill = !n.is_read
+        ? '<div class="ms-1 mt-1 flex-shrink-0"><span class="badge bg-primary rounded-pill" style="font-size:0.55rem;padding:3px 5px;">NEW</span></div>'
+        : '';
+      return '<a class="dropdown-item py-2 px-3 border-bottom notif-item ' + unreadClass + '"' +
+        ' href="' + escHtml(n.link) + '"' +
+        ' data-id="' + n.id + '"' +
+        ' style="border-left-color:' + bc + ' !important;">' +
+        '<div class="d-flex gap-2">' +
+          '<div class="text-' + n.type_color + ' mt-1" style="flex-shrink:0;">' +
+            '<i class="bi ' + n.type_icon + ' fs-5"></i>' +
+          '</div>' +
+          '<div class="flex-grow-1 overflow-hidden">' +
+            '<div class="fw-semibold small">' + escHtml(n.title) + '</div>' +
+            '<div class="text-muted small" style="white-space:normal;">' + escHtml(n.message) + '</div>' +
+            '<div class="text-muted" style="font-size:0.7rem;">' + escHtml(n.time_ago) + '</div>' +
+          '</div>' +
+          newPill +
+        '</div>' +
+        '</a>';
+    }).join('');
+
+    list.querySelectorAll('.notif-item[data-id]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var id = this.dataset.id;
+        fetch('/api/notifications/' + id + '/read', { method: 'POST' }).catch(function () {});
+        this.classList.remove('unread');
+        var pill = this.querySelector('.badge.bg-primary');
+        if (pill) pill.parentNode.remove();
+        fetchCount();
+      });
+    });
+  }
+
+  function fetchCount() {
+    fetch('/api/notifications/count')
+      .then(function (r) { return r.json(); })
+      .then(function (d) { updateBadge(d.unread_count); })
+      .catch(function () {});
+  }
+
+  function fetchNotifications() {
+    list.innerHTML = '<div class="text-center text-muted py-4" style="font-size:0.85rem;">' +
+      '<i class="bi bi-hourglass-split me-1"></i>Loading...</div>';
+    fetch('/api/notifications')
+      .then(function (r) { return r.json(); })
+      .then(function (data) { renderNotifications(data); })
+      .catch(function () {
+        list.innerHTML = '<div class="text-center text-muted py-4" style="font-size:0.85rem;">' +
+          '<i class="bi bi-wifi-off me-1"></i>Could not load</div>';
+      });
+  }
+
+  fetchCount();
+  setInterval(fetchCount, 60000);
+
+  if (dropBtn) {
+    dropBtn.addEventListener('show.bs.dropdown', function () {
+      fetchNotifications();
+    });
+  }
+
+  if (markBtn) {
+    markBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      fetch('/api/notifications/mark-read', { method: 'POST' })
+        .then(function () {
+          updateBadge(0);
+          list.querySelectorAll('.notif-item.unread').forEach(function (el) {
+            el.classList.remove('unread');
+            var pill = el.querySelector('.badge.bg-primary');
+            if (pill) pill.parentNode.remove();
+          });
+        })
+        .catch(function () {});
+    });
+  }
+})();
+</script>
+
 {% block scripts %}{% endblock %}
+
+<!-- ── Live Toast Container ──────────────────────────────────────────────── -->
+<div id="liveToastContainer"></div>
+
+<!-- ── Socket.IO Client ──────────────────────────────────────────────────── -->
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"
+        integrity="sha384-2huIO7PKLMBa9eFVGBrsgUbAKNGkPGq5CJdBgDdMNBXb3QRWT5MRHncqDGMbRDL"
+        crossorigin="anonymous"></script>
+<script>
+/* ── Global WebSocket / Live Toast System ────────────────────────────────────── */
+(function () {
+  var toastContainer = document.getElementById('liveToastContainer');
+  var mcDot = document.getElementById('mcNavDot');
+  var MAX_TOASTS = 3;
+  var toastQueue = [];
+
+  // ── Event type config ──────────────────────────────────────────────────────
+  var TYPE_CONFIG = {
+    stock_receive: { icon: '📦', label: 'Received'   },
+    stock_adjust:  { icon: '🔧', label: 'Adjusted'   },
+    stock_pull:    { icon: '🔩', label: 'Pulled'      },
+    waste:         { icon: '🗑️', label: 'Waste'       },
+    new_job:       { icon: '📋', label: 'New Job'     },
+    job_update:    { icon: '🔄', label: 'Job Update'  },
+    low_stock:     { icon: '⚠️', label: 'Low Stock'   },
+    po_received:   { icon: '🚚', label: 'PO Received' },
+  };
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function showToast(event) {
+    var cfg = TYPE_CONFIG[event.type] || { icon: '🔵', label: event.type };
+    var toast = document.createElement('div');
+    toast.className = 'live-toast level-' + (event.level || 'info');
+    toast.innerHTML =
+      '<div class="live-toast-icon">' + cfg.icon + '</div>' +
+      '<div class="live-toast-body">' +
+        '<div class="live-toast-msg">' + escHtml(event.message) + '</div>' +
+        '<div class="live-toast-time">' + escHtml(event.timestamp || '') + '</div>' +
+      '</div>' +
+      '<button class="live-toast-close" title="Dismiss">&times;</button>';
+
+    toast.querySelector('.live-toast-close').addEventListener('click', function () {
+      dismissToast(toast);
+    });
+
+    // Enforce max 3 visible
+    var visible = toastContainer.querySelectorAll('.live-toast:not(.toast-fade-out)');
+    if (visible.length >= MAX_TOASTS) {
+      dismissToast(visible[0]);
+    }
+
+    toastContainer.appendChild(toast);
+
+    // Auto-dismiss after 4s
+    var timer = setTimeout(function () { dismissToast(toast); }, 4000);
+    toast._dismissTimer = timer;
+  }
+
+  function dismissToast(toast) {
+    if (!toast || !toast.parentNode) return;
+    clearTimeout(toast._dismissTimer);
+    toast.classList.add('toast-fade-out');
+    setTimeout(function () {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 380);
+  }
+
+  function setDotState(connected) {
+    if (!mcDot) return;
+    if (connected) {
+      mcDot.classList.add('connected');
+      mcDot.title = 'Live — connected';
+    } else {
+      mcDot.classList.remove('connected');
+      mcDot.title = 'Disconnected';
+    }
+  }
+
+  // ── Live Pulse Badge tracking ──────────────────────────────────────────────
+  var recentPulseEvents = [];
+
+  function updatePulseBadge() {
+    var now = Date.now();
+    while (recentPulseEvents.length > 0 && now - recentPulseEvents[0] > 60000) {
+      recentPulseEvents.shift();
+    }
+    var badge = document.getElementById('livePulseBadge');
+    var countEl = document.getElementById('livePulseCount');
+    if (!badge || !countEl) return;
+    if (recentPulseEvents.length > 0) {
+      badge.style.display = 'inline-flex';
+      countEl.textContent = recentPulseEvents.length;
+      badge.style.animation = 'none';
+      badge.offsetHeight; // trigger reflow
+      badge.style.animation = 'live-pulse-anim 0.5s ease-in-out';
+    } else {
+      badge.style.display = 'none';
+    }
+    setTimeout(function () {
+      if (recentPulseEvents.length === 0 && badge) badge.style.display = 'none';
+    }, 61000);
+  }
+
+  // ── Connect ────────────────────────────────────────────────────────────────
+  var socket;
+  try {
+    socket = io({ transports: ['websocket', 'polling'] });
+
+    socket.on('connect', function () {
+      setDotState(true);
+      // Expose socket globally for the mission control page
+      window._liveSocket = socket;
+      document.dispatchEvent(new CustomEvent('live:connected', { detail: { socket: socket } }));
+      // Update status bar
+      var dot = document.getElementById('socketStatusDot');
+      var txt = document.getElementById('socketStatusText');
+      if (dot) { dot.className = 'status-dot online'; }
+      if (txt) txt.textContent = 'Live';
+    });
+
+    socket.on('disconnect', function () {
+      setDotState(false);
+      document.dispatchEvent(new CustomEvent('live:disconnected'));
+      // Update status bar
+      var dot = document.getElementById('socketStatusDot');
+      var txt = document.getElementById('socketStatusText');
+      if (dot) { dot.className = 'status-dot danger'; }
+      if (txt) txt.textContent = 'Disconnected';
+    });
+
+    socket.on('live_event', function (event) {
+      showToast(event);
+      // Soundscape — react to event level and type
+      if (event.level === 'warning') {
+        window.playSound('warning');
+      } else if (event.type === 'stock_receive') {
+        window.playSound('receive');
+      } else if (event.type === 'waste') {
+        window.playSound('waste');
+      }
+      // Pulse badge tracking
+      recentPulseEvents.push(Date.now());
+      updatePulseBadge();
+      // Let other page scripts react
+      document.dispatchEvent(new CustomEvent('live:event', { detail: event }));
+    });
+
+    // Expose globally
+    window._liveSocket = socket;
+  } catch (e) {
+    // Socket.IO not available — degrade gracefully
+    setDotState(false);
+  }
+
+  // Global helper so voice widget and other scripts can show toasts directly
+  window.showLiveToast = function (event) {
+    showToast(event);
+  };
+})();
+</script>
+
+<!-- ── Achievement Toast ─────────────────────────────────────────────────── -->
+<div id="achievementToast">
+  <span class="ach-toast-emoji" id="achToastEmoji">&#x1F3C6;</span>
+  <div class="ach-toast-body">
+    <div class="ach-toast-title" id="achToastTitle">Achievement Unlocked!</div>
+    <div class="ach-toast-desc" id="achToastDesc"></div>
+  </div>
+  <div class="ach-toast-xp" id="achToastXp"></div>
+  <button class="ach-toast-close" onclick="dismissAchToast()">&times;</button>
+</div>
+
+<!-- ── Technician Selector Modal ─────────────────────────────────────────── -->
+<div class="modal fade" id="techSelectorModal" tabindex="-1" aria-labelledby="techSelectorModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header" style="background:linear-gradient(135deg,#0d1117,#1c2128); border-bottom-color:#30363d;">
+        <h5 class="modal-title" id="techSelectorModalLabel" style="color:#e6edf3;">
+          &#x1F9EA; Select Technician
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" style="background:var(--modal-bg);">
+        <p class="text-muted small mb-3">Choose your technician to earn XP and track achievements.</p>
+        <div id="techSelectorGrid" class="row g-2 mb-3">
+          <div class="col-12 text-center text-muted py-3">
+            <i class="bi bi-hourglass-split me-1"></i>Loading technicians...
+          </div>
+        </div>
+        <hr style="border-color:var(--border);">
+        <div class="d-flex align-items-center gap-2">
+          <input type="text" id="newTechQuickName" class="form-control form-control-sm"
+                 placeholder="Quick-add: enter name and press Enter" style="max-width:280px;">
+          <button class="btn btn-sm btn-primary" onclick="quickAddTech()">
+            <i class="bi bi-person-plus me-1"></i>Add New
+          </button>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="clearTechSession()"
+                  id="clearTechBtn">
+            <i class="bi bi-x-circle me-1"></i>Clear Selection
+          </button>
+        </div>
+      </div>
+      <div class="modal-footer" style="background:var(--modal-bg); border-top-color:var(--border);">
+        <a href="{{ url_for('technicians_page') }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-gear me-1"></i>Manage Technicians
+        </a>
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Floating Comparison Bar ────────────────────────────────────────────── -->
+<div id="compareFloatingBar" class="compare-floating-bar d-none">
+  <div class="d-flex align-items-center gap-3">
+    <span class="fw-semibold">
+      <i class="bi bi-layout-split me-1"></i>
+      Compare (<span id="compareBarCount">0</span>)
+    </span>
+    <div id="compareBarPills" class="d-flex gap-1 flex-wrap"></div>
+    <div class="ms-auto d-flex gap-2">
+      <button id="compareBarClear" class="btn btn-sm btn-outline-light">
+        <i class="bi bi-x me-1"></i>Clear
+      </button>
+      <a id="compareBarOpen" href="/tools/compare" class="btn btn-sm btn-light fw-semibold">
+        <i class="bi bi-layout-split me-1"></i>Compare
+      </a>
+    </div>
+  </div>
+</div>
+
+<style>
+  .compare-floating-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #0d6efd;
+    color: #fff;
+    padding: 0.6rem 1.5rem;
+    z-index: 1050;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.25);
+    animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to   { transform: translateY(0);   opacity: 1; }
+  }
+  .compare-floating-bar .compare-pill {
+    background: rgba(255,255,255,0.2);
+    border-radius: 1rem;
+    padding: 2px 10px;
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .compare-floating-bar .compare-pill button {
+    background: none;
+    border: none;
+    color: rgba(255,255,255,0.75);
+    padding: 0;
+    line-height: 1;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .compare-floating-bar .compare-pill button:hover { color: #fff; }
+</style>
+
+<script>
+/* ── Global Comparison Queue (localStorage) ──────────────────────────────────── */
+(function () {
+  const STORE_KEY = 'lens-compare-queue';
+  const bar       = document.getElementById('compareFloatingBar');
+  const countEl   = document.getElementById('compareBarCount');
+  const pillsEl   = document.getElementById('compareBarPills');
+  const clearBtn  = document.getElementById('compareBarClear');
+  const openLink  = document.getElementById('compareBarOpen');
+
+  function loadQueue() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+    catch (e) { return []; }
+  }
+
+  function saveQueue(q) {
+    localStorage.setItem(STORE_KEY, JSON.stringify(q));
+  }
+
+  function updateBar() {
+    const q = loadQueue();
+    countEl.textContent = q.length;
+
+    if (q.length === 0) {
+      bar.classList.add('d-none');
+      return;
+    }
+
+    bar.classList.remove('d-none');
+    pillsEl.innerHTML = '';
+    q.forEach(function (item) {
+      const pill = document.createElement('span');
+      pill.className = 'compare-pill';
+      pill.innerHTML =
+        '<span>' + escHtml(item.drawer) + '</span>' +
+        '<button data-id="' + item.id + '" title="Remove from comparison">&times;</button>';
+      pill.querySelector('button').addEventListener('click', function () {
+        removeFromQueue(item.id);
+      });
+      pillsEl.appendChild(pill);
+    });
+
+    const ids = q.map(function (x) { return x.id; }).join(',');
+    openLink.href = '/tools/compare?ids=' + ids;
+  }
+
+  function removeFromQueue(id) {
+    const q = loadQueue().filter(function (x) { return x.id !== id; });
+    saveQueue(q);
+    updateBar();
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  clearBtn.addEventListener('click', function () {
+    saveQueue([]);
+    updateBar();
+    // Also refresh any "+ Compare" buttons on the page
+    document.querySelectorAll('[data-compare-id]').forEach(updateCompareBtn);
+  });
+
+  // Public API — called by page-level scripts (e.g. index.html)
+  window.LensCompare = {
+    add: function (item) {
+      const q = loadQueue();
+      if (q.length >= 4) {
+        alert('You can compare up to 4 blanks at once. Remove one first.');
+        return false;
+      }
+      if (q.some(function (x) { return x.id === item.id; })) return false;
+      q.push(item);
+      saveQueue(q);
+      updateBar();
+      return true;
+    },
+    remove: removeFromQueue,
+    has: function (id) {
+      return loadQueue().some(function (x) { return x.id === id; });
+    },
+    queue: loadQueue,
+  };
+
+  function updateCompareBtn(btn) {
+    const id = parseInt(btn.dataset.compareId);
+    if (window.LensCompare.has(id)) {
+      btn.classList.remove('btn-outline-info');
+      btn.classList.add('btn-info');
+      btn.title = 'Remove from comparison';
+    } else {
+      btn.classList.remove('btn-info');
+      btn.classList.add('btn-outline-info');
+      btn.title = 'Add to comparison';
+    }
+  }
+
+  // Handle clicks on all "+ Compare" buttons on the page
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-compare-id]');
+    if (!btn) return;
+    const id    = parseInt(btn.dataset.compareId);
+    const mat   = btn.dataset.compareMat   || '';
+    const drawer = btn.dataset.compareDrawer || '';
+    const power = btn.dataset.comparePower  || '';
+    const qty   = parseInt(btn.dataset.compareQty) || 0;
+
+    if (window.LensCompare.has(id)) {
+      window.LensCompare.remove(id);
+    } else {
+      window.LensCompare.add({ id: id, material: mat, drawer: drawer, power_range: power, qty: qty });
+    }
+    updateCompareBtn(btn);
+  });
+
+  // Initial paint
+  updateBar();
+  // Update button states once DOM is ready
+  setTimeout(function () {
+    document.querySelectorAll('[data-compare-id]').forEach(updateCompareBtn);
+  }, 0);
+})();
+</script>
+
+<script>
+/* ── Global Confetti System ──────────────────────────────────────────────────── */
+window.labConfetti = (function () {
+  function fire(opts) {
+    if (typeof confetti === 'undefined') return;
+    confetti(opts);
+  }
+
+  return function labConfetti(type) {
+    if (typeof confetti === 'undefined') return;
+    if (window.soundSystem) soundSystem.confetti();
+    if (type === 'achievement') {
+      // Colorful burst from center
+      fire({
+        particleCount: 120,
+        spread: 80,
+        origin: { x: 0.5, y: 0.55 },
+        colors: ['#ffd700', '#ff6b35', '#4dabf7', '#20c997', '#f783ac'],
+        ticks: 200,
+      });
+    } else if (type === 'levelup') {
+      // Gold and silver cascade from top
+      var end = Date.now() + 1500;
+      (function frame() {
+        fire({
+          particleCount: 6,
+          angle: 60,
+          spread: 55,
+          origin: { x: 0, y: 0.1 },
+          colors: ['#ffd700', '#ffaa00', '#ffffff', '#c0c0c0'],
+          ticks: 250,
+        });
+        fire({
+          particleCount: 6,
+          angle: 120,
+          spread: 55,
+          origin: { x: 1, y: 0.1 },
+          colors: ['#ffd700', '#ffaa00', '#ffffff', '#c0c0c0'],
+          ticks: 250,
+        });
+        if (Date.now() < end) requestAnimationFrame(frame);
+      })();
+    } else if (type === 'job_complete') {
+      // Gentle green and blue shower
+      fire({
+        particleCount: 60,
+        spread: 60,
+        origin: { x: 0.5, y: 0.4 },
+        colors: ['#20c997', '#0d6efd', '#4dabf7', '#51cf66'],
+        ticks: 180,
+        gravity: 0.7,
+      });
+    } else if (type === 'goal_hit') {
+      // MASSIVE rainbow explosion
+      var colors = ['#ff6b35','#ffd700','#20c997','#0d6efd','#f783ac','#cc5de8','#51cf66'];
+      [0.2, 0.5, 0.8].forEach(function (x) {
+        fire({
+          particleCount: 80,
+          spread: 100,
+          origin: { x: x, y: 0.4 },
+          colors: colors,
+          ticks: 300,
+          scalar: 1.2,
+        });
+      });
+    }
+  };
+})();
+</script>
+
+<script>
+/* ── Technician Selector ─────────────────────────────────────────────────────── */
+(function () {
+  var SESSION_KEY = 'lens-tech-name';
+  var techBtnLabel  = document.getElementById('techSelectorLabel');
+  var techBtnEmoji  = document.getElementById('techSelectorEmoji');
+  var techBtnLevel  = document.getElementById('techSelectorLevel');
+  var techBtn       = document.getElementById('techSelectorBtn');
+  var techGrid      = document.getElementById('techSelectorGrid');
+  var modalEl       = document.getElementById('techSelectorModal');
+
+  // Restore from localStorage on page load (so navbar updates instantly)
+  var stored = null;
+  try { stored = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch(e) {}
+  if (stored && stored.name) {
+    updateNavbarTech(stored);
+    window._activeTechName = stored.display_name || stored.name;
+  } else {
+    techBtn.classList.add('no-tech');
+    window._activeTechName = null;
+  }
+
+  function updateNavbarTech(data) {
+    techBtnEmoji.textContent = data.avatar_emoji || '🧑‍🔬';
+    techBtnLabel.textContent = data.display_name || data.name || 'Select Tech';
+    if (data.level) {
+      techBtnLevel.textContent = 'Lv.' + data.level;
+      techBtnLevel.classList.remove('d-none');
+    }
+    techBtn.classList.remove('no-tech');
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(data)); } catch(e) {}
+  }
+
+  function clearNavbarTech() {
+    techBtnEmoji.textContent = '\u{1F464}';
+    techBtnLabel.textContent = 'Select Tech';
+    techBtnLevel.classList.add('d-none');
+    techBtn.classList.add('no-tech');
+    try { localStorage.removeItem(SESSION_KEY); } catch(e) {}
+  }
+
+  function renderTechGrid(techs) {
+    if (!techs || techs.length === 0) {
+      techGrid.innerHTML = '<div class="col-12 text-center text-muted py-3">' +
+        'No technicians yet. Add one below!</div>';
+      return;
+    }
+    var currentName = (stored && stored.name) ? stored.name.toLowerCase() : '';
+    techGrid.innerHTML = techs.map(function (t) {
+      var sel = t.name.toLowerCase() === currentName ? 'selected' : '';
+      return '<div class="col-6 col-sm-4 col-md-3">' +
+        '<div class="tech-selector-card ' + sel + '" onclick="window._selectTech(' + JSON.stringify(t) + ')">' +
+          '<span class="tc-avatar">' + (t.avatar_emoji || '🧑‍🔬') + '</span>' +
+          '<div class="tc-name">' + escHtml(t.display_name || t.name) + '</div>' +
+          '<div class="tc-level">' + escHtml(t.rank_title) + ' &bull; Lv.' + t.level + '</div>' +
+          '<div class="tc-xp">' + t.xp + ' XP</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function escHtml(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Load techs when modal opens
+  if (modalEl) {
+    modalEl.addEventListener('show.bs.modal', function () {
+      fetch('/api/technicians')
+        .then(function (r) { return r.json(); })
+        .then(function (data) { stored = null; try { stored = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch(e){} renderTechGrid(data); })
+        .catch(function () {
+          techGrid.innerHTML = '<div class="col-12 text-center text-muted py-3">Could not load technicians.</div>';
+        });
+    });
+  }
+
+  // Public: select a technician
+  window._selectTech = function (techData) {
+    fetch('/api/technician/select', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: techData.name }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.success) {
+        var merged = Object.assign({}, techData, data);
+        stored = merged;
+        updateNavbarTech(merged);
+        window._activeTechName = merged.display_name || merged.name;
+        // Close modal
+        var m = bootstrap.Modal.getInstance(modalEl);
+        if (m) m.hide();
+      }
+    })
+    .catch(function () {});
+  };
+
+  // Clear selection
+  window.clearTechSession = function () {
+    fetch('/api/technician/select', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '' }),
+    })
+    .then(function () {
+      stored = null;
+      clearNavbarTech();
+      var m = bootstrap.Modal.getInstance(modalEl);
+      if (m) m.hide();
+    })
+    .catch(function () {});
+  };
+
+  // Quick-add a tech
+  window.quickAddTech = function () {
+    var inp = document.getElementById('newTechQuickName');
+    var name = (inp ? inp.value : '').trim();
+    if (!name) return;
+    fetch('/api/technician/new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, display_name: name }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.success) {
+        if (inp) inp.value = '';
+        // Reload grid
+        fetch('/api/technicians')
+          .then(function (r) { return r.json(); })
+          .then(function (techs) { renderTechGrid(techs); })
+          .catch(function(){});
+      }
+    })
+    .catch(function () {});
+  };
+
+  // Enter key on quick-add input
+  var quickInput = document.getElementById('newTechQuickName');
+  if (quickInput) {
+    quickInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); window.quickAddTech(); }
+    });
+  }
+})();
+</script>
+
+<script>
+/* ── Achievement Toast + Socket Gamification Events ─────────────────────────── */
+(function () {
+  var toastEl   = document.getElementById('achievementToast');
+  var toastEmoji = document.getElementById('achToastEmoji');
+  var toastTitle = document.getElementById('achToastTitle');
+  var toastDesc  = document.getElementById('achToastDesc');
+  var toastXp    = document.getElementById('achToastXp');
+  var _achTimer  = null;
+
+  window.dismissAchToast = function () {
+    if (toastEl) toastEl.classList.remove('visible');
+    if (_achTimer) { clearTimeout(_achTimer); _achTimer = null; }
+  };
+
+  function showAchievementToast(data) {
+    if (!toastEl) return;
+    toastEmoji.textContent  = data.achievement_emoji || '🏆';
+    toastTitle.textContent  = 'Achievement Unlocked: ' + (data.achievement_name || '');
+    toastDesc.textContent   = data.achievement_desc || '';
+    toastXp.textContent     = data.xp_awarded > 0 ? '+' + data.xp_awarded + ' XP' : '';
+    toastEl.classList.add('visible');
+    if (_achTimer) clearTimeout(_achTimer);
+    _achTimer = setTimeout(function () {
+      dismissAchToast();
+    }, 6000);
+    // Trigger confetti after short delay
+    setTimeout(function () {
+      if (typeof window.labConfetti === 'function') window.labConfetti('achievement');
+    }, 300);
+  }
+
+  // Listen for socket events
+  document.addEventListener('live:connected', function (e) {
+    var sock = e.detail.socket;
+
+    sock.on('achievement_earned', function (data) {
+      var stored = null;
+      try { stored = JSON.parse(localStorage.getItem('lens-tech-name')); } catch(ex) {}
+      var myName = stored && stored.name ? stored.name.toLowerCase() : '';
+      if (!myName || !data.technician_name) return;
+      if (data.technician_name.toLowerCase() === myName) {
+        showAchievementToast(data);
+        window.playSound('achievement');
+      }
+    });
+
+    sock.on('level_up', function (data) {
+      var stored = null;
+      try { stored = JSON.parse(localStorage.getItem('lens-tech-name')); } catch(ex) {}
+      var myName = stored && stored.name ? stored.name.toLowerCase() : '';
+      if (!myName || !data.technician_name) return;
+      if (data.technician_name.toLowerCase() === myName) {
+        window.playSound('levelup');
+        if (typeof window.labConfetti === 'function') window.labConfetti('levelup');
+        // Update level in navbar
+        var lvlEl = document.getElementById('techSelectorLevel');
+        if (lvlEl) { lvlEl.textContent = 'Lv.' + data.new_level; lvlEl.classList.remove('d-none'); }
+      }
+    });
+  });
+})();
+</script>
+
+<!-- ── Floating Voice Widget ──────────────────────────────────────────────── -->
+<div id="voiceWidget" style="position:fixed;bottom:24px;left:24px;z-index:9990;">
+  <button id="voiceWidgetBtn" class="btn btn-dark rounded-circle shadow-lg"
+          style="width:56px;height:56px;font-size:1.5rem;border:2px solid #444;"
+          onclick="toggleVoiceWidget()" title="Voice Commands (V)">&#x1F3A4;</button>
+  <div id="voiceWidgetPanel" style="display:none;position:absolute;bottom:70px;left:0;
+       background:#1a1a2e;border:1px solid #444;border-radius:12px;padding:16px;
+       width:300px;box-shadow:0 8px 32px rgba(0,0,0,0.5);">
+    <div style="font-size:0.75rem;color:#888;margin-bottom:8px;letter-spacing:0.08em;text-transform:uppercase;">Voice Command</div>
+    <div id="voiceTranscript" style="font-size:1rem;color:#fff;min-height:40px;margin-bottom:12px;">
+      <em style="color:#666;">Say something...</em>
+    </div>
+    <div id="voiceResult" style="font-size:0.85rem;padding:8px;border-radius:6px;display:none;"></div>
+    <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+      <div id="voiceStatusDot" style="width:12px;height:12px;border-radius:50%;background:#444;flex-shrink:0;"></div>
+      <span id="voiceStatusText" style="font-size:0.75rem;color:#888;">Click mic to start</span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Floating Voice Widget ───────────────────────────────────────────────────── */
+var voiceRecognition = null;
+var voiceWidgetListening = false;
+
+function initVoiceWidget() {
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    var btn = document.getElementById('voiceWidgetBtn');
+    if (btn) { btn.title = 'Voice not supported in this browser (use Chrome/Edge)'; btn.style.opacity = '0.4'; }
+    return;
+  }
+  voiceRecognition = new SpeechRecognition();
+  voiceRecognition.continuous = false;
+  voiceRecognition.interimResults = true;
+  voiceRecognition.lang = 'en-US';
+
+  voiceRecognition.onresult = function (event) {
+    var transcript = Array.from(event.results).map(function (r) { return r[0].transcript; }).join('');
+    var el = document.getElementById('voiceTranscript');
+    if (el) el.textContent = transcript;
+    if (event.results[event.results.length - 1].isFinal) {
+      executeVoiceWidgetCommand(transcript);
+    }
+  };
+
+  voiceRecognition.onstart = function () {
+    voiceWidgetListening = true;
+    var btn = document.getElementById('voiceWidgetBtn');
+    var dot = document.getElementById('voiceStatusDot');
+    var statusTxt = document.getElementById('voiceStatusText');
+    var transcript = document.getElementById('voiceTranscript');
+    if (btn) btn.textContent = '\uD83D\uDD34';
+    if (dot) { dot.style.background = '#ff4444'; dot.style.boxShadow = '0 0 8px #ff4444'; }
+    if (statusTxt) statusTxt.textContent = 'Listening...';
+    if (transcript) transcript.innerHTML = '<em style="color:#666;">Listening...</em>';
+    // Hide previous result when re-listening
+    var resultEl = document.getElementById('voiceResult');
+    if (resultEl) resultEl.style.display = 'none';
+  };
+
+  voiceRecognition.onend = function () {
+    voiceWidgetListening = false;
+    var btn = document.getElementById('voiceWidgetBtn');
+    var dot = document.getElementById('voiceStatusDot');
+    var statusTxt = document.getElementById('voiceStatusText');
+    if (btn) btn.textContent = '\uD83C\uDFA4';
+    if (dot) { dot.style.background = '#444'; dot.style.boxShadow = 'none'; }
+    if (statusTxt) statusTxt.textContent = 'Click mic to start';
+  };
+
+  voiceRecognition.onerror = function (event) {
+    var statusTxt = document.getElementById('voiceStatusText');
+    if (statusTxt) statusTxt.textContent = 'Error: ' + event.error;
+  };
+}
+
+function executeVoiceWidgetCommand(transcript) {
+  var dot = document.getElementById('voiceStatusDot');
+  var statusTxt = document.getElementById('voiceStatusText');
+  if (dot) { dot.style.background = '#ffaa00'; dot.style.boxShadow = '0 0 8px #ffaa00'; }
+  if (statusTxt) statusTxt.textContent = 'Processing...';
+
+  fetch('/api/voice/execute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: transcript })
+  })
+  .then(function (res) { return res.json(); })
+  .then(function (data) {
+    var resultEl = document.getElementById('voiceResult');
+    if (resultEl) {
+      resultEl.style.display = 'block';
+      resultEl.style.background = data.success ? '#0d2b0d' : '#2b0d0d';
+      resultEl.style.color = data.success ? '#4ade80' : '#f87171';
+      resultEl.style.border = '1px solid ' + (data.success ? '#166534' : '#7f1d1d');
+      resultEl.textContent = data.message;
+    }
+    if (dot) { dot.style.background = '#444'; dot.style.boxShadow = 'none'; }
+    if (statusTxt) statusTxt.textContent = 'Done';
+
+    if (data.success) {
+      window.playSound('receive');
+      if (typeof window.showLiveToast === 'function') {
+        window.showLiveToast({ type: 'stock_receive', message: '\uD83C\uDFA4 ' + data.message, level: 'success', timestamp: new Date().toLocaleTimeString() });
+      }
+    } else {
+      window.playSound('warning');
+    }
+  })
+  .catch(function () {
+    var resultEl = document.getElementById('voiceResult');
+    if (resultEl) { resultEl.style.display = 'block'; resultEl.style.color = '#f87171'; resultEl.textContent = 'Error executing command.'; }
+  });
+}
+
+function toggleVoiceWidget() {
+  var panel = document.getElementById('voiceWidgetPanel');
+  if (!panel) return;
+  var isVisible = panel.style.display !== 'none';
+  panel.style.display = isVisible ? 'none' : 'block';
+
+  if (!isVisible) {
+    // Panel just became visible — start listening
+    if (voiceRecognition && !voiceWidgetListening) {
+      try { voiceRecognition.start(); } catch(e) {}
+    }
+  } else {
+    // Panel just closed — stop listening
+    if (voiceWidgetListening && voiceRecognition) {
+      try { voiceRecognition.stop(); } catch(e) {}
+    }
+  }
+}
+
+// V key shortcut — toggle the widget from anywhere
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'v' && e.key !== 'V') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  var active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+  e.preventDefault();
+  toggleVoiceWidget();
+});
+
+// Initialise once DOM is ready
+document.addEventListener('DOMContentLoaded', initVoiceWidget);
+</script>
+
+<!-- Sound System -->
+<script src="{{ url_for('static', filename='js/sound-system.js') }}"></script>
+
+<!-- Matrix DEFCON Emergency Mode -->
+<script src="{{ url_for('static', filename='js/matrix-defcon.js') }}"></script>
+
+<!-- Real-Time Collaborative Presence -->
+<script src="{{ url_for('static', filename='js/presence.js') }}"></script>
+
+<!-- Voice Feedback Container -->
+<div id="voiceFeedbackContainer"></div>
+
+<!-- Voice Transcript (bottom center, shows what you said) -->
+<div id="voiceTranscript"></div>
+
+<!-- Voice History Panel -->
+<div id="voiceHistoryPanel" class="d-none">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <span style="color:#00d4ff; font-size:0.8rem; font-weight:700; text-transform:uppercase; letter-spacing:0.08em">
+      <i class="bi bi-clock-history me-1"></i>Voice History
+    </span>
+    <button class="btn btn-sm" style="color:#94a3b8; background:none; border:none; padding:0" onclick="voiceSystem.toggleHistory()">
+      <i class="bi bi-x-lg"></i>
+    </button>
+  </div>
+  <div id="voiceHistoryList"></div>
+</div>
+
+<!-- Voice Help Overlay -->
+<div id="voiceHelpOverlay" class="d-none" onclick="if(event.target===this) voiceSystem.showHelp()">
+  <div class="voice-help-card">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 style="color:#00d4ff; margin:0"><i class="bi bi-mic-fill me-2"></i>Voice Commands</h5>
+      <button class="btn btn-sm" style="color:#94a3b8; background:none; border:none" onclick="voiceSystem.showHelp()">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+    <p style="color:#94a3b8; font-size:0.82rem">Press <kbd>Alt+V</kbd> or click the mic button to activate. Speak clearly.</p>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Navigate</span> <span class="voice-command-example">"go to analytics"</span></div>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Check drawer</span> <span class="voice-command-example">"check drawer A1"</span></div>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Receive stock</span> <span class="voice-command-example">"receive 10 at B3"</span></div>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Pull stock</span> <span class="voice-command-example">"pull 2 from C4"</span></div>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Low stock</span> <span class="voice-command-example">"low stock report"</span></div>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Job status</span> <span class="voice-command-example">"job status"</span></div>
+    <div class="voice-command-row"><span style="color:#e2e8f0">Help</span> <span class="voice-command-example">"help"</span></div>
+    <p style="color:#94a3b8; font-size:0.78rem; margin-top:1rem">Navigable pages: home, analytics, forecast, jobs, low stock, health, drawer map, labels, waste, suppliers, orders, tools, leaderboard, mission control, shift log, search</p>
+  </div>
+</div>
+
+<!-- Voice Commands Script -->
+<script src="{{ url_for('static', filename='js/voice-commands.js') }}"></script>
+
+<!-- ── Inventory Oracle Widget ───────────────────────────────────────────── -->
+<style>
+  @keyframes oracle-thinking {
+    0%, 100% { opacity: 0.3; transform: scale(0.8); }
+    50%       { opacity: 1;   transform: scale(1.1); }
+  }
+  #oraclePanel { display: none; flex-direction: column; overflow: hidden; }
+  #oraclePanel.oracle-open { display: flex; }
+  #oracleMessages::-webkit-scrollbar { width: 4px; }
+  #oracleMessages::-webkit-scrollbar-track { background: #0f0f1a; }
+  #oracleMessages::-webkit-scrollbar-thumb { background: #3d2b6e; border-radius: 4px; }
+  .oracle-thinking-dot {
+    display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #a855f7;
+    margin: 0 2px;
+    animation: oracle-thinking 1.4s ease-in-out infinite;
+  }
+  .oracle-thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+  .oracle-thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+</style>
+
+<div id="oracleWidget" style="position:fixed;bottom:24px;right:24px;z-index:9991;">
+  <button id="oracleBtn" class="btn rounded-circle shadow-lg"
+          style="width:56px;height:56px;font-size:1.5rem;
+                 background:linear-gradient(135deg,#6e3fc8,#a855f7);
+                 border:none;color:white;line-height:1;"
+          onclick="toggleOracle()" title="Inventory Oracle (O)">&#x1F52E;</button>
+
+  <div id="oraclePanel"
+       style="position:absolute;bottom:70px;right:0;
+              background:#0f0f1a;border:1px solid #6e3fc8;border-radius:16px;
+              width:360px;height:480px;
+              box-shadow:0 8px 40px rgba(110,63,200,0.45);">
+    <!-- Header -->
+    <div style="padding:14px 16px;background:linear-gradient(135deg,#1a0a3e,#2d1b69);
+                border-bottom:1px solid #6e3fc8;display:flex;align-items:center;gap:10px;
+                flex-shrink:0;">
+      <span style="font-size:1.4rem;line-height:1;">&#x1F52E;</span>
+      <div>
+        <div style="color:#e2d9f3;font-weight:700;font-size:0.88rem;letter-spacing:0.05em;">INVENTORY ORACLE</div>
+        <div style="color:#a855f7;font-size:0.68rem;letter-spacing:0.08em;">EXPERT SYSTEM v2.0</div>
+      </div>
+      <button onclick="document.getElementById('oraclePanel').classList.remove('oracle-open');oracleOpen=false;"
+              style="margin-left:auto;background:none;border:none;color:#666;
+                     font-size:1.3rem;cursor:pointer;line-height:1;padding:0;">&times;</button>
+    </div>
+    <!-- Messages -->
+    <div id="oracleMessages"
+         style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;
+                min-height:0;"></div>
+    <!-- Suggestion chips -->
+    <div id="oracleSuggestions"
+         style="padding:0 12px 8px;display:flex;flex-wrap:wrap;gap:5px;flex-shrink:0;"></div>
+    <!-- Input row -->
+    <div style="padding:10px 12px;border-top:1px solid #2d1b69;display:flex;gap:8px;flex-shrink:0;">
+      <input id="oracleInput" type="text" placeholder="Ask the Oracle..."
+             style="flex:1;background:#1a0a3e;border:1px solid #6e3fc8;border-radius:8px;
+                    padding:8px 12px;color:#e2d9f3;font-size:0.83rem;outline:none;
+                    font-family:inherit;"
+             onkeydown="if(event.key==='Enter')sendOracleMessage()">
+      <button onclick="sendOracleMessage()"
+              style="background:#6e3fc8;border:none;border-radius:8px;
+                     padding:8px 14px;color:white;cursor:pointer;font-size:1rem;">&#x2192;</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Inventory Oracle Widget ──────────────────────────────────────────────────── */
+var oracleOpen = false;
+var oracleHistory = [];
+
+function toggleOracle() {
+  var panel = document.getElementById('oraclePanel');
+  oracleOpen = !oracleOpen;
+  if (oracleOpen) {
+    panel.classList.add('oracle-open');
+    if (oracleHistory.length === 0) {
+      sendOracleMessage('hello');
+    }
+    setTimeout(function () {
+      var inp = document.getElementById('oracleInput');
+      if (inp) inp.focus();
+    }, 120);
+  } else {
+    panel.classList.remove('oracle-open');
+  }
+}
+
+function addOracleMessage(text, isUser) {
+  var msgs = document.getElementById('oracleMessages');
+  var div = document.createElement('div');
+  var userStyle = 'background:#2d1b69;color:#e2d9f3;align-self:flex-end;margin-left:auto;border-radius:16px 16px 4px 16px;';
+  var aiStyle   = 'background:#1a1a2e;color:#d4c5f9;border:1px solid #3d2b6e;align-self:flex-start;border-radius:16px 16px 16px 4px;';
+  div.style.cssText = 'max-width:85%;padding:10px 14px;font-size:0.81rem;line-height:1.55;white-space:pre-wrap;word-break:break-word;' + (isUser ? userStyle : aiStyle);
+
+  if (isUser) {
+    div.textContent = text;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+  } else {
+    msgs.appendChild(div);
+    // Typewriter effect
+    var i = 0;
+    var plain = text.replace(/\*\*(.+?)\*\*/g, '[$1]');
+    var interval = setInterval(function () {
+      if (i < plain.length) {
+        div.textContent = plain.substring(0, ++i);
+        msgs.scrollTop = msgs.scrollHeight;
+      } else {
+        clearInterval(interval);
+        div.innerHTML = text
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/\*\*(.+?)\*\*/g, '<strong style="color:#c084fc">$1</strong>')
+          .replace(/\n/g, '<br>');
+        msgs.scrollTop = msgs.scrollHeight;
+      }
+    }, 10);
+  }
+}
+
+function showOracleThinking() {
+  var msgs = document.getElementById('oracleMessages');
+  var div = document.createElement('div');
+  div.id = 'oracleThinking';
+  div.style.cssText = 'align-self:flex-start;padding:10px 14px;border-radius:16px 16px 16px 4px;background:#1a1a2e;border:1px solid #3d2b6e;';
+  div.innerHTML = '<span class="oracle-thinking-dot"></span><span class="oracle-thinking-dot"></span><span class="oracle-thinking-dot"></span>';
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function updateOracleSuggestions(suggestions) {
+  var el = document.getElementById('oracleSuggestions');
+  if (!suggestions || !suggestions.length) { el.innerHTML = ''; return; }
+  el.innerHTML = suggestions.map(function (s) {
+    var safe = s.replace(/'/g, '&apos;').replace(/"/g, '&quot;');
+    return '<button onclick="sendOracleMessage(\'' + s.replace(/'/g, "\\'") + '\')"'
+      + ' style="background:#1a0a3e;border:1px solid #6e3fc8;color:#a855f7;'
+      + 'border-radius:20px;padding:3px 10px;font-size:0.71rem;cursor:pointer;'
+      + 'transition:background 0.15s;" '
+      + 'onmouseover="this.style.background=\'#2d1b69\'" '
+      + 'onmouseout="this.style.background=\'#1a0a3e\'">' + safe + '</button>';
+  }).join('');
+}
+
+async function sendOracleMessage(text) {
+  var input = document.getElementById('oracleInput');
+  var question = (text !== undefined) ? text : (input ? input.value.trim() : '');
+  if (!question) return;
+  if (!text && input) input.value = '';
+
+  addOracleMessage(question, true);
+  showOracleThinking();
+
+  try {
+    var res = await fetch('/api/oracle/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: question }),
+    });
+    var data = await res.json();
+    var thinking = document.getElementById('oracleThinking');
+    if (thinking) thinking.remove();
+    addOracleMessage(data.answer, false);
+    if (data.suggestions && data.suggestions.length) {
+      updateOracleSuggestions(data.suggestions);
+    }
+    oracleHistory.push({ q: question, a: data.answer });
+  } catch (e) {
+    var thinking2 = document.getElementById('oracleThinking');
+    if (thinking2) thinking2.remove();
+    addOracleMessage('Sorry, I encountered an error. Please try again.', false);
+  }
+}
+
+// O key shortcut
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'o' && e.key !== 'O') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  var active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+  e.preventDefault();
+  toggleOracle();
+});
+</script>
+
+<!-- ── WARP DRIVE OVERLAY ────────────────────────────────────────────────── -->
+<div id="warpOverlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:radial-gradient(ellipse at center, #000022 0%, #000000 100%); z-index:99999; overflow:hidden; align-items:center; justify-content:center;">
+  <div id="warpMainContent" style="display:flex; flex-direction:column; align-items:center; z-index:2;">
+    <div class="warp-title">&#9889; WARP DRIVE ENGAGED &#9889;</div>
+    <div style="color:rgba(255,255,255,0.5); font-size:0.85rem; letter-spacing:3px; margin-top:8px;">AUTO-DRAFTING PURCHASE ORDERS...</div>
+    <div class="warp-progress-bar mt-4">
+      <div class="warp-progress-fill" id="warpProgressFill"></div>
+    </div>
+  </div>
+  <div id="warpResults" class="warp-results" style="display:none;"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var warpActive = false;
+
+  function checkWarpStatus() {
+    fetch('/api/warp-status')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var btn = document.getElementById('warpDriveBtn');
+        if (!btn) return;
+        if (data.critical_count > 0) {
+          btn.classList.add('critical');
+          btn.innerHTML = '&#9889; WARP DRIVE &mdash; ' + data.critical_count + ' CRITICAL';
+        } else if (data.low_count > 0) {
+          btn.classList.remove('critical');
+          btn.innerHTML = '&#128640; WARP DRIVE &mdash; ' + data.low_count + ' LOW STOCK';
+        } else {
+          btn.innerHTML = '&#128640; WARP DRIVE REORDER';
+          btn.classList.remove('critical');
+        }
+      })
+      .catch(function () {});
+  }
+
+  function createWarpStars() {
+    var overlay = document.getElementById('warpOverlay');
+    for (var i = 0; i < 150; i++) {
+      var star = document.createElement('div');
+      star.className = 'warp-star';
+      var angle = Math.random() * Math.PI * 2;
+      var dist  = 10 + Math.random() * 100;
+      var dx    = Math.cos(angle) * dist;
+      var dy    = Math.sin(angle) * dist;
+      var dur   = 1.5 + Math.random() * 1.5;
+      star.style.cssText =
+        'left:50%; top:50%;' +
+        '--dx:' + dx.toFixed(1) + 'px;' +
+        '--dy:' + dy.toFixed(1) + 'px;' +
+        'animation-duration:' + dur.toFixed(2) + 's;' +
+        'animation-delay:' + (Math.random() * 0.5).toFixed(2) + 's;' +
+        'width:' + (1 + Math.random() * 2).toFixed(1) + 'px;' +
+        'height:' + (1 + Math.random() * 2).toFixed(1) + 'px;';
+      overlay.appendChild(star);
+    }
+  }
+
+  function clearWarpStars() {
+    document.querySelectorAll('.warp-star').forEach(function (s) { s.remove(); });
+  }
+
+  function showWarpResults(data, el) {
+    var html;
+    if (data.success && data.pos_created > 0) {
+      var poRows = (data.purchase_orders || []).map(function (po) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;background:rgba(0,212,255,0.05);border-radius:6px;margin-bottom:6px;">' +
+               '<div><code style="color:#00d4ff;">' + po.po_number + '</code><br><small style="color:#888;">' + po.supplier + '</small></div>' +
+               '<div style="text-align:right;"><strong>' + po.items + '</strong> items<br>' +
+               '<a href="/purchase-orders/' + po.id + '" style="color:#0066ff;font-size:0.75rem;">View PO &rarr;</a></div>' +
+               '</div>';
+      }).join('');
+      html = '<div style="font-size:3rem;margin-bottom:8px;">&#128640;</div>' +
+             '<div style="font-size:1.8rem;font-weight:900;color:#00d4ff;letter-spacing:3px;margin-bottom:8px;">WARP COMPLETE</div>' +
+             '<div style="color:#888;margin-bottom:20px;">Purchase orders drafted and ready</div>' +
+             '<div class="row g-3 mb-4">' +
+               '<div class="col-4"><div style="font-size:2rem;color:#00ff88;font-weight:bold;">' + data.pos_created + '</div><div style="color:#888;font-size:0.75rem;">POs CREATED</div></div>' +
+               '<div class="col-4"><div style="font-size:2rem;color:#00d4ff;font-weight:bold;">' + data.items_ordered + '</div><div style="color:#888;font-size:0.75rem;">ITEMS ORDERED</div></div>' +
+               '<div class="col-4"><div style="font-size:2rem;color:#ffd700;font-weight:bold;">' + data.total_lenses + '</div><div style="color:#888;font-size:0.75rem;">LENSES COVERED</div></div>' +
+             '</div>' +
+             '<div style="text-align:left;margin-bottom:20px;">' + poRows + '</div>' +
+             '<div class="d-flex gap-2 justify-content-center">' +
+               '<a href="/purchase-orders" class="btn btn-outline-info btn-sm">View All POs</a>' +
+               '<button onclick="window.closeWarpDrive()" class="btn btn-outline-secondary btn-sm">Close</button>' +
+             '</div>';
+    } else {
+      html = '<div style="font-size:3rem;margin-bottom:8px;">&#10003;</div>' +
+             '<div style="font-size:1.8rem;font-weight:900;color:#00ff88;margin-bottom:8px;">ALL CLEAR</div>' +
+             '<div style="color:#888;margin-bottom:20px;">No critical stock detected. Lab is well-stocked!</div>' +
+             '<button onclick="window.closeWarpDrive()" class="btn btn-outline-secondary">Close</button>';
+    }
+    el.innerHTML = html;
+    el.style.display = 'block';
+
+    if (window.confetti && data.pos_created > 0) {
+      confetti({ particleCount: 80, spread: 60, origin: { y: 0.5 }, colors: ['#00d4ff', '#0066ff', '#ffffff'] });
+    }
+  }
+
+  window.closeWarpDrive = function () {
+    var overlay = document.getElementById('warpOverlay');
+    overlay.style.display = 'none';
+    warpActive = false;
+    clearWarpStars();
+    checkWarpStatus();
+  };
+
+  window.engageWarpDrive = function () {
+    if (warpActive) return;
+    warpActive = true;
+
+    var overlay      = document.getElementById('warpOverlay');
+    var mainContent  = document.getElementById('warpMainContent');
+    var results      = document.getElementById('warpResults');
+    var progressFill = document.getElementById('warpProgressFill');
+
+    overlay.style.display     = 'flex';
+    mainContent.style.display = 'flex';
+    results.style.display     = 'none';
+
+    createWarpStars();
+
+    progressFill.style.width = '0%';
+    setTimeout(function () { progressFill.style.width = '90%'; }, 100);
+
+    if (window.soundSystem) window.soundSystem.play('receive');
+
+    fetch('/api/warp-reorder', { method: 'POST' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        progressFill.style.width = '100%';
+        setTimeout(function () {
+          overlay.style.background = 'radial-gradient(ellipse at center, #ffffff 0%, #000022 100%)';
+          setTimeout(function () {
+            overlay.style.background = 'radial-gradient(ellipse at center, #000022 0%, #000000 100%)';
+            mainContent.style.display = 'none';
+            clearWarpStars();
+            showWarpResults(data, results);
+          }, 200);
+        }, 2500);
+      })
+      .catch(function (e) {
+        warpActive = false;
+        overlay.style.display = 'none';
+        alert('Warp drive malfunction: ' + e.message);
+      });
+  };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    checkWarpStatus();
+    setInterval(checkWarpStatus, 30000);
+  });
+}());
+</script>
+
+<!-- 🥚 Try the Konami code... -->
+
+<!-- ── Konami Code Easter Egg ─────────────────────────────────────── -->
+<div id="konamiOverlay" style="
+  display:none; position:fixed; inset:0; z-index:99999;
+  background: rgba(0,0,0,0.94);
+  align-items:center; justify-content:center;
+  flex-direction:column; gap:1.5rem;
+  backdrop-filter: blur(8px);
+">
+  <div id="konamiText" style="
+    font-size: clamp(1.8rem, 5vw, 3.5rem);
+    font-weight: 900;
+    text-align: center;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    padding: 0 1rem;
+    animation: konami-rainbow 0.8s linear infinite;
+    line-height: 1.2;
+  ">&#x1F52C; CHEAT CODE ACTIVATED<br>LENS LAB UNLOCKED &#x1F52C;</div>
+  <div style="font-size:1.1rem; color:#8b949e; letter-spacing:2px; text-align:center;">
+    &#x2191;&#x2191;&#x2193;&#x2193;&#x2190;&#x2192;&#x2190;&#x2192; B A
+  </div>
+  <div style="font-size:0.85rem; color:#4dabf7; letter-spacing:1px; animation: konami-fade-pulse 1s ease-in-out infinite;">
+    +9999 XP UNLOCKED &bull; ALL DRAWERS VISIBLE &bull; GOD MODE ENGAGED
+  </div>
+</div>
+
+<style>
+@keyframes konami-rainbow {
+  0%   { color: #ff6b6b; text-shadow: 0 0 30px #ff6b6b, 0 0 60px #ff6b6b; }
+  14%  { color: #ffd700; text-shadow: 0 0 30px #ffd700, 0 0 60px #ffd700; }
+  28%  { color: #51cf66; text-shadow: 0 0 30px #51cf66, 0 0 60px #51cf66; }
+  42%  { color: #20c997; text-shadow: 0 0 30px #20c997, 0 0 60px #20c997; }
+  57%  { color: #4dabf7; text-shadow: 0 0 30px #4dabf7, 0 0 60px #4dabf7; }
+  71%  { color: #a855f7; text-shadow: 0 0 30px #a855f7, 0 0 60px #a855f7; }
+  85%  { color: #f783ac; text-shadow: 0 0 30px #f783ac, 0 0 60px #f783ac; }
+  100% { color: #ff6b6b; text-shadow: 0 0 30px #ff6b6b, 0 0 60px #ff6b6b; }
+}
+@keyframes konami-fade-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%       { opacity: 1; }
+}
+@keyframes konami-overlay-in {
+  from { opacity: 0; transform: scale(1.04); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes konami-overlay-out {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(0.96); }
+}
+</style>
+
+<!-- ── Speed Run Timer Widget ──────────────────────────────────────────────── -->
+<div id="speedrunWidget" style="display:none;position:fixed;bottom:80px;right:20px;z-index:9997;background:rgba(0,0,0,0.92);border:2px solid #ffd700;border-radius:12px;padding:16px;min-width:210px;text-align:center;box-shadow:0 0 30px rgba(255,215,0,0.3);">
+  <div style="font-size:0.65rem;color:#888;text-transform:uppercase;letter-spacing:2px;margin-bottom:4px;">&#x26A1; SPEED RUN ACTIVE</div>
+  <div id="speedrunTimer" style="font-family:monospace;font-size:2.5rem;color:#ffd700;text-shadow:0 0 20px #ffd700;letter-spacing:2px;">0:00.00</div>
+  <div id="speedrunTech" style="color:#aaa;font-size:0.8rem;margin-top:4px;"></div>
+  <button onclick="completeSpeedRun()" class="btn btn-warning btn-sm mt-2 w-100">&#x2705; COMPLETE PULL</button>
+  <button onclick="cancelSpeedRun()" class="btn btn-outline-secondary btn-sm mt-1 w-100" style="font-size:0.75rem;">&#x2715; Cancel</button>
+</div>
+
+<script>
+/* ── Speed Run Timer ─────────────────────────────────────────────────────────── */
+(function () {
+  var speedrunInterval = null;
+  var speedrunStartTime = null;
+  var speedrunActive = false;
+
+  function startSpeedRun(techName, jobId) {
+    if (speedrunActive) return;
+    fetch('/api/speedrun/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({technician: techName, job_id: jobId})
+    }).then(function(r) { return r.json(); }).then(function(data) {
+      speedrunActive = true;
+      speedrunStartTime = Date.now();
+
+      var widget = document.getElementById('speedrunWidget');
+      widget.style.display = 'block';
+      // Reset widget to timer state in case it was showing results
+      widget.innerHTML =
+        '<div style="font-size:0.65rem;color:#888;text-transform:uppercase;letter-spacing:2px;margin-bottom:4px;">&#x26A1; SPEED RUN ACTIVE</div>' +
+        '<div id="speedrunTimer" style="font-family:monospace;font-size:2.5rem;color:#ffd700;text-shadow:0 0 20px #ffd700;letter-spacing:2px;">0:00.00</div>' +
+        '<div id="speedrunTech" style="color:#aaa;font-size:0.8rem;margin-top:4px;"></div>' +
+        '<button onclick="completeSpeedRun()" class="btn btn-warning btn-sm mt-2 w-100">&#x2705; COMPLETE PULL</button>' +
+        '<button onclick="cancelSpeedRun()" class="btn btn-outline-secondary btn-sm mt-1 w-100" style="font-size:0.75rem;">&#x2715; Cancel</button>';
+      document.getElementById('speedrunTech').textContent = techName || 'Anonymous';
+
+      speedrunInterval = setInterval(updateSpeedrunTimer, 10);
+      if (window.soundSystem) window.soundSystem.play('receive');
+    }).catch(function() {});
+  }
+
+  function updateSpeedrunTimer() {
+    if (!speedrunStartTime) return;
+    var elapsed = (Date.now() - speedrunStartTime) / 1000;
+    var mins = Math.floor(elapsed / 60);
+    var secs = Math.floor(elapsed % 60);
+    var hundredths = Math.floor((elapsed % 1) * 100);
+    var timerEl = document.getElementById('speedrunTimer');
+    if (timerEl) {
+      timerEl.textContent =
+        mins + ':' +
+        String(secs).padStart(2, '0') + '.' +
+        String(hundredths).padStart(2, '0');
+    }
+  }
+
+  function completeSpeedRun() {
+    if (!speedrunActive) return;
+    clearInterval(speedrunInterval);
+    speedrunInterval = null;
+    speedrunActive = false;
+
+    fetch('/api/speedrun/complete', {method: 'POST'})
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        var widget = document.getElementById('speedrunWidget');
+        if (!widget) return;
+        widget.innerHTML =
+          '<div style="font-size:0.65rem;color:#888;letter-spacing:2px;">&#x26A1; PULL COMPLETE</div>' +
+          '<div style="font-family:monospace;font-size:2rem;color:#00ff88;text-shadow:0 0 20px #00ff88;">' + (data.display || '--') + '</div>' +
+          '<div style="color:#ffd700;margin-top:4px;">Rank #' + (data.rank || '?') + ' All-Time</div>' +
+          (data.is_personal_best ? '<div style="color:#ffd700;">&#x1F3C6; ALL-TIME BEST!</div>' : '') +
+          '<button onclick="document.getElementById(\'speedrunWidget\').style.display=\'none\'" class="btn btn-sm btn-outline-secondary mt-2 w-100">Close</button>';
+
+        if (data.is_personal_best && window.confetti) {
+          confetti({particleCount: 100, spread: 70, colors: ['#ffd700', '#ffffff', '#00ff88']});
+        }
+        if (data.is_personal_best && typeof window.labConfetti === 'function') {
+          window.labConfetti('achievement');
+        }
+        if (window.soundSystem) window.soundSystem.play('complete');
+      }).catch(function() {});
+  }
+
+  function cancelSpeedRun() {
+    clearInterval(speedrunInterval);
+    speedrunInterval = null;
+    speedrunActive = false;
+    speedrunStartTime = null;
+    var widget = document.getElementById('speedrunWidget');
+    if (widget) widget.style.display = 'none';
+    // Fire-and-forget to clear server session
+    fetch('/api/speedrun/complete', {method: 'POST'}).catch(function() {});
+  }
+
+  window.startSpeedRun = startSpeedRun;
+  window.completeSpeedRun = completeSpeedRun;
+  window.cancelSpeedRun = cancelSpeedRun;
+})();
+</script>
+
+<script>
+/* ── Konami Code Easter Egg ──────────────────────────────────────────────────── */
+(function () {
+  var KONAMI = [38, 38, 40, 40, 37, 39, 37, 39, 66, 65]; // ↑↑↓↓←→←→BA
+  var idx = 0;
+  var overlay = document.getElementById('konamiOverlay');
+
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode === KONAMI[idx]) {
+      idx++;
+      if (idx === KONAMI.length) {
+        idx = 0;
+        triggerKonami();
+      }
+    } else {
+      idx = (e.keyCode === KONAMI[0]) ? 1 : 0;
+    }
+  });
+
+  function triggerKonami() {
+    if (!overlay) return;
+
+    // Play the achievement sound
+    if (window.playSound) window.playSound('achievement');
+
+    // MASSIVE confetti explosion
+    if (typeof window.labConfetti === 'function') {
+      window.labConfetti('goal_hit');
+      // Extra bursts for maximum spectacle
+      setTimeout(function () { window.labConfetti('goal_hit'); }, 400);
+      setTimeout(function () { window.labConfetti('achievement'); }, 800);
+    }
+
+    // Show full-screen overlay
+    overlay.style.display = 'flex';
+    overlay.style.animation = 'konami-overlay-in 0.3s ease forwards';
+
+    // Hide after 3 seconds with fade-out
+    setTimeout(function () {
+      overlay.style.animation = 'konami-overlay-out 0.5s ease forwards';
+      setTimeout(function () {
+        overlay.style.display = 'none';
+        overlay.style.animation = '';
+        // Trigger MAXIMUM OVERDRIVE after the konami overlay clears
+        activateMaximumOverdrive();
+      }, 500);
+    }, 3000);
+  }
+})();
+
+/* ── Easter Eggs ─────────────────────────────────────────────────────────────── */
+
+// ── MAXIMUM OVERDRIVE (triggered by Konami) ─────────────────────────────────
+function activateMaximumOverdrive() {
+  if (window.toggleWarRoom) toggleWarRoom();
+  if (window.toggleBeastMode && window.beastMode && !window.beastMode.isActive()) toggleBeastMode();
+  if (window.confetti) {
+    for (var _oi = 0; _oi < 5; _oi++) {
+      (function (i) {
+        setTimeout(function () {
+          confetti({ particleCount: 200, spread: 160, origin: { y: 0.5 },
+            colors: ['#ff0000','#ffd700','#00ff88','#00d4ff','#ff00ff'] });
+        }, i * 200);
+      })(_oi);
+    }
+  }
+  var msg = document.createElement('div');
+  msg.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999999;background:rgba(0,0,0,0.95);border:3px solid #ffd700;border-radius:16px;padding:32px;text-align:center;animation:results-appear 0.5s ease-out;';
+  msg.innerHTML =
+    '<div style="font-size:3rem;">&#x1F3AE;</div>' +
+    '<div style="font-size:1.5rem;font-weight:900;color:#ffd700;letter-spacing:4px;margin:8px 0;">MAXIMUM OVERDRIVE</div>' +
+    '<div style="color:#aaa;margin-bottom:16px;">You found the secret! The lab is now operating at MAXIMUM CAPACITY.</div>' +
+    '<div style="color:#888;font-size:0.8rem;">All systems: ENGAGED<br>War Room: ACTIVATED<br>Beast Mode: ENGAGED<br>Chaos level: EXTREME</div>' +
+    '<button onclick="this.parentElement.remove()" style="margin-top:16px;padding:8px 24px;background:linear-gradient(135deg,#ffd700,#ff8800);border:none;border-radius:8px;font-weight:bold;cursor:pointer;">ACKNOWLEDGED</button>';
+  document.body.appendChild(msg);
+  if (window.soundSystem) {
+    window.soundSystem.play('levelup');
+    setTimeout(function () { window.soundSystem.play('alarm'); }, 1000);
+  }
+}
+
+// ── Logo Click → Lens Rain (7 clicks) ──────────────────────────────────────
+var _logoClickCount = 0;
+var _logoClickTimer = null;
+
+function handleLogoClick() {
+  _logoClickCount++;
+  clearTimeout(_logoClickTimer);
+  _logoClickTimer = setTimeout(function () { _logoClickCount = 0; }, 3000);
+  if (_logoClickCount >= 7) {
+    _logoClickCount = 0;
+    activateLensRain();
+  }
+}
+
+function activateLensRain() {
+  if (document.getElementById('lensRainOverlay')) return;
+  var overlay = document.createElement('div');
+  overlay.id = 'lensRainOverlay';
+  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:99990;pointer-events:none;overflow:hidden;';
+  document.body.appendChild(overlay);
+  var lensValues = ['-10.00','-6.00','-3.00','plano','+2.00','+4.00','CR-39','poly','8.00BC','70mm'];
+  for (var i = 0; i < 30; i++) {
+    var drop = document.createElement('div');
+    var alpha = (0.3 + Math.random() * 0.7).toFixed(2);
+    var size  = Math.floor(10 + Math.random() * 8);
+    var dur   = (1 + Math.random() * 3).toFixed(2);
+    var delay = (Math.random() * 2).toFixed(2);
+    drop.style.cssText =
+      'position:absolute;left:' + (Math.random() * 100).toFixed(1) + '%;top:-40px;' +
+      'color:rgba(0,255,136,' + alpha + ');font-family:monospace;font-size:' + size + 'px;' +
+      'animation:rain-fall ' + dur + 's linear ' + delay + 's;white-space:nowrap;';
+    drop.textContent = lensValues[Math.floor(Math.random() * lensValues.length)];
+    overlay.appendChild(drop);
+  }
+  setTimeout(function () { if (overlay.parentNode) overlay.remove(); }, 5000);
+}
+
+// ── "magic" typing easter egg → lens fortune ───────────────────────────────
+var _magicBuffer = '';
+document.addEventListener('keypress', function (e) {
+  if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+  _magicBuffer += e.key.toLowerCase();
+  if (_magicBuffer.length > 5) _magicBuffer = _magicBuffer.slice(-5);
+  if (_magicBuffer === 'magic') {
+    _magicBuffer = '';
+    showLensFortune();
+  }
+});
+
+function showLensFortune() {
+  var fortunes = [
+    '\uD83D\uDD2E The lens that is pulled first thing in the morning brings good throughput all day.',
+    '\uD83D\uDD2E A drawer well-organized is a lab well-run. Seek order in chaos.',
+    '\uD83D\uDD2E The technician who checks stock twice never checks stock thrice.',
+    '\uD83D\uDD2E CR-39 is forever. Polycarbonate endures. Hi-Index transcends.',
+    '\uD83D\uDD2E The rush job you ignore today becomes tomorrow\u2019s patient complaint.',
+    '\uD83D\uDD2E Reorder early, receive in time, never know the pain of zero stock.',
+    '\uD83D\uDD2E The lens that cannot be found in its drawer was never truly there.',
+    '\uD83D\uDD2E Waste not, want not. Every broken blank is a lesson in disguise.',
+    '\uD83D\uDD2E A lab that knows its inventory knows itself.',
+    '\uD83D\uDD2E The base curve of 8.00 connects all things. Or maybe that\u2019s just optics.'
+  ];
+  var fortune = fortunes[Math.floor(Math.random() * fortunes.length)];
+  var toast = document.createElement('div');
+  toast.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:rgba(20,0,40,0.95);border:1px solid rgba(147,51,234,0.5);border-radius:12px;padding:16px 24px;z-index:99999;max-width:400px;text-align:center;animation:results-appear 0.5s ease-out;';
+  toast.innerHTML =
+    '<div style="color:#a78bfa;font-size:0.85rem;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">&#x2728; LENS FORTUNE &#x2728;</div>' +
+    '<div style="color:#e9d5ff;font-size:0.9rem;line-height:1.5;">' + fortune + '</div>';
+  document.body.appendChild(toast);
+  setTimeout(function () {
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.5s';
+    setTimeout(function () { if (toast.parentNode) toast.remove(); }, 500);
+  }, 4000);
+}
+</script>
+
+<script>
+/* ── Power Hour ─────────────────────────────────────────────────────────────── */
+(function () {
+  function formatPHTime(seconds) {
+    var m = Math.floor(seconds / 60);
+    var s = seconds % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  function showPowerHourBanner() {
+    var banner = document.createElement('div');
+    banner.style.cssText = [
+      'position:fixed;top:60px;left:50%;transform:translateX(-50%);',
+      'z-index:99997;background:linear-gradient(135deg,#ffd700,#ff8800,#ffd700);',
+      'background-size:200% 100%;animation:fire-gradient 2s linear infinite;',
+      'padding:16px 32px;border-radius:12px;text-align:center;',
+      'color:#000;font-weight:900;font-size:1.2rem;letter-spacing:3px;',
+      'box-shadow:0 8px 32px rgba(255,200,0,0.5);transition:all 0.5s;'
+    ].join('');
+    banner.innerHTML = '&#x26A1; POWER HOUR BEGINS! &#x26A1;<br>'
+      + '<small style="font-size:0.75rem;font-weight:normal;">All XP doubled for the next 10 minutes!</small>';
+    document.body.appendChild(banner);
+
+    if (window.soundSystem) window.soundSystem.play('levelup');
+    if (window.confetti) confetti({ particleCount: 100, spread: 70, colors: ['#ffd700', '#ff8800', '#ffffff'] });
+
+    setTimeout(function () {
+      banner.style.opacity = '0';
+      banner.style.transform = 'translateX(-50%) translateY(-20px)';
+      setTimeout(function () { banner.remove(); }, 500);
+    }, 5000);
+  }
+
+  async function checkPowerHour() {
+    try {
+      var res = await fetch('/api/power-hour/status');
+      var d = await res.json();
+      var indicator = document.getElementById('powerHourIndicator');
+
+      if (d.active) {
+        if (indicator) {
+          indicator.style.display = 'flex';
+          indicator.innerHTML = '&#x26A1; POWER HOUR &mdash; ' + formatPHTime(d.remaining_seconds) + ' &mdash; &times;2 XP';
+        }
+        // Show banner only once per hour
+        var lastBannerHour = localStorage.getItem('lastPowerHourBannerHour');
+        var currentHour = new Date().getHours();
+        if (String(lastBannerHour) !== String(currentHour)) {
+          localStorage.setItem('lastPowerHourBannerHour', currentHour);
+          showPowerHourBanner();
+        }
+      } else {
+        if (indicator) indicator.style.display = 'none';
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    checkPowerHour();
+    setInterval(checkPowerHour, 30000);
+  });
+})();
+
+/* ── Autopilot global status indicator ──────────────────────────────────────── */
+(function () {
+  async function checkAutopilotStatus() {
+    try {
+      var res = await fetch('/api/autopilot/status');
+      var d = await res.json();
+
+      var indicator = document.getElementById('autopilotStatusIndicator');
+      var navBadge  = document.getElementById('autopilotNavBadge');
+
+      if (d.enabled) {
+        if (indicator) {
+          indicator.style.display = 'flex';
+          indicator.classList.add('active');
+        }
+        if (navBadge) navBadge.style.display = 'inline';
+      } else {
+        if (indicator) {
+          indicator.style.display = 'none';
+          indicator.classList.remove('active');
+        }
+        if (navBadge) navBadge.style.display = 'none';
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    checkAutopilotStatus();
+    setInterval(checkAutopilotStatus, 15000);
+  });
+})();
+</script>
+
+<!-- ── Lens Lottery JS ─────────────────────────────────────────────────────── -->
+<script>
+(function () {
+  'use strict';
+
+  function openLottery() {
+    document.getElementById('lotteryBody').innerHTML = `
+      <p class="text-muted">Spin to get assigned a random lens to physically verify!</p>
+      <p class="text-muted small">Found a discrepancy? Report it honestly for BONUS XP.</p>
+      <button class="btn btn-warning btn-lg" onclick="spinLottery()" id="spinBtn">&#x1F3B0; SPIN</button>
+    `;
+    var modal = new bootstrap.Modal(document.getElementById('lotteryModal'));
+    modal.show();
+  }
+
+  async function spinLottery() {
+    var spinBtn = document.getElementById('spinBtn');
+    spinBtn.disabled = true;
+    spinBtn.textContent = 'Spinning...';
+
+    // Slot-machine animation
+    var emojis = ['&#x1F535;', '&#x1F7E2;', '&#x1F7E1;', '&#x1F534;', '&#x1F7E3;', '&#x26AA;', '&#x1F537;'];
+    var spins = 0;
+    var spinInterval = setInterval(function () {
+      spinBtn.innerHTML = emojis[spins % emojis.length] + ' ' + emojis[(spins + 2) % emojis.length] + ' ' + emojis[(spins + 4) % emojis.length];
+      spins++;
+      if (spins > 15) clearInterval(spinInterval);
+    }, 100);
+
+    setTimeout(async function () {
+      try {
+        var res = await fetch('/api/lottery/spin', { method: 'POST' });
+        var data = await res.json();
+
+        if (data.error) {
+          document.getElementById('lotteryBody').innerHTML = '<p class="text-danger">' + data.error + '</p>';
+          return;
+        }
+
+        document.getElementById('lotteryBody').innerHTML = `
+          <div style="padding:16px 0;">
+            <div style="font-size:3rem;margin-bottom:8px;">&#x1F4CB;</div>
+            <div style="font-size:1.4rem;font-weight:bold;color:#ffd700;margin-bottom:4px;">YOUR ASSIGNMENT</div>
+            <div style="font-size:2rem;color:#00d4ff;font-family:monospace;margin-bottom:12px;">${data.lens.drawer}</div>
+            <div style="color:#ccc;margin-bottom:4px;">${data.lens.material}</div>
+            <div style="color:#888;font-size:0.85rem;margin-bottom:16px;">Power: ${data.lens.power_min} / ${data.lens.power_max}</div>
+            <div class="alert alert-info py-2">${data.task}</div>
+            <div style="color:#ffd700;font-size:0.85rem;margin-bottom:16px;">&#x1F4B0; Reward: ${data.reward_xp} XP</div>
+            <div class="mb-3">
+              <label style="color:#aaa;font-size:0.85rem;">Actual count found:</label>
+              <input type="number" id="lotteryActualQty" class="form-control bg-dark text-white border-secondary mt-1"
+                     placeholder="Enter actual quantity" value="${data.lens.expected_qty}"
+                     style="text-align:center;font-size:1.2rem;">
+            </div>
+            <button class="btn btn-success w-100" onclick="submitLotteryVerification()">&#x2705; Submit Verification</button>
+            <div style="color:#888;font-size:0.75rem;margin-top:8px;">Expected: ${data.lens.expected_qty} units</div>
+          </div>
+        `;
+
+        if (window.soundSystem) window.soundSystem.play('complete');
+      } catch (e) {
+        document.getElementById('lotteryBody').innerHTML = '<p class="text-danger">Failed to spin. Please try again.</p>';
+      }
+    }, 1800);
+  }
+
+  async function submitLotteryVerification() {
+    var input = document.getElementById('lotteryActualQty');
+    if (!input) return;
+    var actualQty = parseInt(input.value, 10);
+
+    try {
+      var res = await fetch('/api/lottery/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actual_qty: actualQty })
+      });
+      var data = await res.json();
+
+      var isWin = data.win;
+      document.getElementById('lotteryBody').innerHTML = `
+        <div style="padding:16px 0;">
+          <div style="font-size:4rem;">${isWin ? '&#x1F3C6;' : '&#x1F527;'}</div>
+          <div style="font-size:1.5rem;font-weight:bold;color:${isWin ? '#00ff88' : '#ffaa00'};margin:8px 0;">
+            ${isWin ? 'PERFECT MATCH!' : 'DISCREPANCY FOUND!'}
+          </div>
+          <div style="color:#ccc;margin-bottom:16px;">${data.message}</div>
+          <div style="color:#ffd700;font-size:1.1rem;font-weight:bold;">+${data.xp_earned} XP earned!</div>
+          ${data.discrepancy > 0 ? `<div style="color:#ffaa00;font-size:0.8rem;margin-top:8px;">Stock updated: ${data.expected} &#x2192; ${data.actual}</div>` : ''}
+          <button class="btn btn-outline-warning mt-3" onclick="openLottery()">&#x1F3B0; Spin Again</button>
+        </div>
+      `;
+
+      if (isWin) {
+        if (typeof window.labConfetti === 'function') window.labConfetti('achievement');
+        else if (typeof confetti !== 'undefined') confetti({ particleCount: 80, spread: 60, colors: ['#ffd700', '#00ff88', '#ffffff'] });
+        if (window.soundSystem) window.soundSystem.play('levelup');
+      } else {
+        if (window.soundSystem) window.soundSystem.play('achievement');
+      }
+    } catch (e) {
+      document.getElementById('lotteryBody').innerHTML = '<p class="text-danger">Verification failed. Please try again.</p>';
+    }
+  }
+
+  // Expose to global scope (needed by onclick attributes)
+  window.openLottery = openLottery;
+  window.spinLottery = spinLottery;
+  window.submitLotteryVerification = submitLotteryVerification;
+})();
+</script>
+
+<script>
+/* ── Beast Mode ──────────────────────────────────────────────────────────────── */
+(function () {
+  var beastModeActive = false;
+  var beastStartTime  = null;
+  var beastJobCount   = 0;
+  var beastTimerInterval = null;
+
+  function toggleBeastMode() {
+    beastModeActive = !beastModeActive;
+
+    if (beastModeActive) {
+      document.body.classList.add('beast-mode');
+      beastStartTime = Date.now();
+      beastJobCount  = 0;
+      var countEl = document.getElementById('beastJobCount');
+      if (countEl) countEl.textContent = '0';
+
+      beastTimerInterval = setInterval(function () {
+        var elapsed = Math.floor((Date.now() - beastStartTime) / 1000);
+        var m = Math.floor(elapsed / 60);
+        var s = elapsed % 60;
+        var timerEl = document.getElementById('beastTimer');
+        if (timerEl) timerEl.textContent = m + ':' + String(s).padStart(2, '0');
+      }, 1000);
+
+      localStorage.setItem('beastMode', '1');
+      if (window.soundSystem) window.soundSystem.play('alarm');
+    } else {
+      document.body.classList.remove('beast-mode');
+      clearInterval(beastTimerInterval);
+      beastTimerInterval = null;
+      localStorage.removeItem('beastMode');
+      if (window.soundSystem) window.soundSystem.play('dismiss');
+    }
+
+    // Update toggle button
+    var btn = document.getElementById('beastModeBtn');
+    if (btn) {
+      if (beastModeActive) {
+        btn.innerHTML = '&#x1F6D1; <span class="d-none d-lg-inline">Exit Beast</span>';
+        btn.className = 'btn btn-sm btn-danger me-2';
+      } else {
+        btn.innerHTML = '&#x26A1; <span class="d-none d-lg-inline">Beast Mode</span>';
+        btn.className = 'btn btn-sm btn-outline-warning me-2';
+      }
+    }
+  }
+
+  // Restore beast mode on page load
+  document.addEventListener('DOMContentLoaded', function () {
+    if (localStorage.getItem('beastMode') === '1') {
+      toggleBeastMode();
+    }
+  });
+
+  // Shift+B keyboard shortcut (does not conflict with plain 'b' → TV mode)
+  document.addEventListener('keydown', function (e) {
+    if (!e.shiftKey || e.key !== 'B') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    var active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    e.preventDefault();
+    toggleBeastMode();
+  });
+
+  // Public API — pages can call beastMode.incrementJobs() when a job completes
+  window.beastMode = {
+    toggle: toggleBeastMode,
+    isActive: function () { return beastModeActive; },
+    incrementJobs: function () {
+      if (!beastModeActive) return;
+      beastJobCount++;
+      var el = document.getElementById('beastJobCount');
+      if (el) el.textContent = beastJobCount;
+    },
+  };
+
+  // Also expose the raw function for onclick usage
+  window.toggleBeastMode = toggleBeastMode;
+}());
+</script>
+
+<script>
+/* ── Panic Room Keyboard Shortcut & Navbar Button Glow ──────────────────────── */
+(function () {
+  // Ctrl+Shift+P -> navigate to /panic-room
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
+      var active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+      e.preventDefault();
+      window.location.href = '/panic-room';
+    }
+  });
+
+  // Poll /api/warp-status to light up the PANIC button when stock is critical
+  var panicBtn = document.getElementById('panicRoomNavBtn');
+  var panicBadge = document.getElementById('panicBadge');
+
+  function updatePanicButton() {
+    fetch('/api/warp-status')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!panicBtn) return;
+        var critical = data.critical_count || 0;
+        var low = data.low_count || 0;
+        var total = critical + low;
+
+        if (critical > 0) {
+          // Full alarm — red glow pulse
+          panicBtn.style.borderColor = '#ff0000';
+          panicBtn.style.background = 'rgba(255,0,0,0.25)';
+          panicBtn.style.color = '#ff0000';
+          panicBtn.style.boxShadow = '0 0 12px rgba(255,0,0,0.6), 0 0 24px rgba(255,0,0,0.3)';
+          panicBtn.style.animation = 'defcon1-pulse 0.8s ease-in-out infinite';
+          if (panicBadge) {
+            panicBadge.textContent = critical + ' OUT';
+            panicBadge.style.display = 'inline';
+          }
+        } else if (low > 0) {
+          // Warning — orange tint
+          panicBtn.style.borderColor = 'rgba(251,191,36,0.6)';
+          panicBtn.style.background = 'rgba(251,191,36,0.1)';
+          panicBtn.style.color = '#fbbf24';
+          panicBtn.style.boxShadow = '0 0 8px rgba(251,191,36,0.3)';
+          panicBtn.style.animation = '';
+          if (panicBadge) {
+            panicBadge.textContent = low + ' LOW';
+            panicBadge.style.display = 'inline';
+            panicBadge.style.borderColor = '#fbbf24';
+            panicBadge.style.color = '#fbbf24';
+            panicBadge.style.background = 'rgba(251,191,36,0.2)';
+          }
+        } else {
+          // All clear — muted state
+          panicBtn.style.borderColor = 'rgba(255,0,0,0.2)';
+          panicBtn.style.background = 'rgba(180,0,0,0.08)';
+          panicBtn.style.color = 'rgba(255,71,87,0.5)';
+          panicBtn.style.boxShadow = '';
+          panicBtn.style.animation = '';
+          if (panicBadge) panicBadge.style.display = 'none';
+        }
+      })
+      .catch(function () {});
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    updatePanicButton();
+    setInterval(updatePanicButton, 30000);
+  });
+})();
+</script>
+
 </body>
 </html>

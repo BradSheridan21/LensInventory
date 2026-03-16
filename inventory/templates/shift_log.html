@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Shift Log — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0">
+    <i class="bi bi-journal-bookmark-fill me-2 text-primary"></i>Shift Log
+  </h2>
+  <a href="{{ url_for('shift_log_today') }}" class="btn btn-primary">
+    <i class="bi bi-calendar-check me-1"></i>Today's Log
+  </a>
+</div>
+
+<!-- Summary stats -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card stat-card primary h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Shifts This Week</div>
+        <div class="fs-2 fw-bold text-primary">{{ shifts_this_week }}</div>
+        <div class="text-muted small">logged since Monday</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card {% if open_issues > 0 %}warning{% else %}success{% endif %} h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Open Issues</div>
+        <div class="fs-2 fw-bold {% if open_issues > 0 %}text-warning{% else %}text-success{% endif %}">
+          {{ open_issues }}
+        </div>
+        <div class="text-muted small">unresolved across all shifts</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card primary h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Last Shift Summary</div>
+        {% if last_log %}
+          <div class="small fw-semibold">
+            {{ last_log.shift_date.strftime('%b %d') }}
+            <span class="badge bg-secondary ms-1">{{ last_log.shift_type }}</span>
+          </div>
+          <div class="text-muted small mt-1">
+            {% if last_log.summary %}
+              {{ last_log.summary[:80] }}{% if last_log.summary|length > 80 %}…{% endif %}
+            {% else %}
+              No summary recorded.
+            {% endif %}
+          </div>
+        {% else %}
+          <div class="text-muted small">No previous shifts yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Timeline -->
+{% if logs.items %}
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">Shift History</span>
+    <span class="text-muted small">{{ logs.total }} total shift{{ 's' if logs.total != 1 }}</span>
+  </div>
+  <div class="list-group list-group-flush">
+    {% for log in logs.items %}
+    <a href="{{ url_for('shift_log_detail', log_id=log.id) }}"
+       class="list-group-item list-group-item-action d-flex gap-3 py-3">
+      <!-- Date column -->
+      <div class="text-center" style="min-width:60px;">
+        <div class="fw-bold text-primary fs-5">{{ log.shift_date.strftime('%d') }}</div>
+        <div class="text-muted small">{{ log.shift_date.strftime('%b %Y') }}</div>
+      </div>
+      <!-- Separator -->
+      <div class="border-start mx-1"></div>
+      <!-- Content -->
+      <div class="flex-grow-1 min-width-0">
+        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+          {% if log.shift_type == 'day' %}
+            <span class="badge bg-warning text-dark">Day</span>
+          {% elif log.shift_type == 'night' %}
+            <span class="badge bg-dark">Night</span>
+          {% else %}
+            <span class="badge bg-info text-dark">Swing</span>
+          {% endif %}
+
+          {% if log.technician_name %}
+            <span class="text-muted small">
+              <i class="bi bi-person me-1"></i>{{ log.technician_name }}
+            </span>
+          {% endif %}
+
+          {% if log.issue_count > 0 %}
+            <span class="badge bg-danger ms-auto">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+              {{ log.issue_count }} issue{{ 's' if log.issue_count != 1 }}
+            </span>
+          {% endif %}
+        </div>
+
+        {% if log.summary %}
+          <div class="small text-muted mb-1">{{ log.summary[:120] }}{% if log.summary|length > 120 %}…{% endif %}</div>
+        {% endif %}
+
+        <div class="d-flex gap-3 mt-1">
+          <span class="small text-muted">
+            <i class="bi bi-card-list me-1"></i>{{ log.entry_count }} entr{{ 'ies' if log.entry_count != 1 else 'y' }}
+          </span>
+          {% if log.jobs_completed %}
+            <span class="small text-muted">
+              <i class="bi bi-check2-circle me-1"></i>{{ log.jobs_completed }} job{{ 's' if log.jobs_completed != 1 }} done
+            </span>
+          {% endif %}
+          {% if log.handoff_notes %}
+            <span class="small text-success">
+              <i class="bi bi-arrow-right-circle me-1"></i>Handoff notes
+            </span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="align-self-center text-muted">
+        <i class="bi bi-chevron-right"></i>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+
+  <!-- Pagination -->
+  {% if logs.pages > 1 %}
+  <div class="card-footer">
+    <nav>
+      <ul class="pagination pagination-sm mb-0 justify-content-center">
+        <li class="page-item {% if not logs.has_prev %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('shift_log_list', page=logs.prev_num) }}">
+            <i class="bi bi-chevron-left"></i>
+          </a>
+        </li>
+        {% for p in logs.iter_pages(left_edge=2, right_edge=2, left_current=2, right_current=2) %}
+          {% if p %}
+            <li class="page-item {% if p == logs.page %}active{% endif %}">
+              <a class="page-link" href="{{ url_for('shift_log_list', page=p) }}">{{ p }}</a>
+            </li>
+          {% else %}
+            <li class="page-item disabled"><span class="page-link">…</span></li>
+          {% endif %}
+        {% endfor %}
+        <li class="page-item {% if not logs.has_next %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('shift_log_list', page=logs.next_num) }}">
+            <i class="bi bi-chevron-right"></i>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+
+{% else %}
+<div class="alert alert-info text-center py-5">
+  <i class="bi bi-journal-x fs-1 d-block mb-2"></i>
+  No shift logs yet.
+  <a href="{{ url_for('shift_log_today') }}" class="alert-link">Start today's log.</a>
+</div>
+{% endif %}
+{% endblock %}

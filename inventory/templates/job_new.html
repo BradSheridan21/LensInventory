@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+{% block title %}New Rx Job — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+  <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <h2 class="mb-0">
+    <i class="bi bi-clipboard2-plus me-2 text-primary"></i>New Rx Job
+  </h2>
+</div>
+
+<form method="post" novalidate id="jobForm">
+
+  <!-- Patient + Job meta -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-semibold">
+      <i class="bi bi-person me-1"></i>Patient &amp; Job Info
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-sm-4">
+          <label class="form-label fw-semibold">Patient Name <span class="text-muted fw-normal">(optional)</span></label>
+          <input type="text" name="patient_name" class="form-control" maxlength="100"
+                 placeholder="e.g. Jane Smith" />
+        </div>
+        <div class="col-sm-3">
+          <label class="form-label fw-semibold">Patient Ref / ID <span class="text-muted fw-normal">(optional)</span></label>
+          <input type="text" name="patient_ref" class="form-control" maxlength="50"
+                 placeholder="e.g. PT-00123" />
+        </div>
+        <div class="col-sm-2">
+          <label class="form-label fw-semibold">Priority</label>
+          <select name="priority" class="form-select">
+            <option value="normal" selected>Normal</option>
+            <option value="rush">Rush</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div class="col-sm-3">
+          <label class="form-label fw-semibold">Material Preference <span class="text-muted fw-normal">(for matching)</span></label>
+          <select name="material_pref" id="materialPref" class="form-select">
+            <option value="">Any material</option>
+            {% for m in materials %}
+              <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OD + OS side by side -->
+  <div class="row g-4 mb-4">
+
+    <!-- OD — Right Eye -->
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100" id="odCard">
+        <div class="card-header fw-semibold d-flex align-items-center gap-2">
+          <span class="badge bg-primary px-2 py-1" style="font-size:.8rem;">OD</span>
+          Right Eye
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label fw-semibold">Sphere (D)</label>
+              <div class="input-group">
+                <input type="number" name="od_sphere" id="od_sphere" class="form-control rx-input"
+                       step="0.25" min="-30" max="30" placeholder="-3.25"
+                       data-eye="od" data-field="sphere" />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Cylinder (D)</label>
+              <div class="input-group">
+                <input type="number" name="od_cylinder" id="od_cylinder" class="form-control rx-input"
+                       step="0.25" min="-10" max="10" placeholder="-1.50"
+                       data-eye="od" data-field="cylinder" />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Axis (°)</label>
+              <div class="input-group">
+                <input type="number" name="od_axis" id="od_axis" class="form-control"
+                       step="1" min="1" max="180" placeholder="90" />
+                <span class="input-group-text">&deg;</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Add Power (D)</label>
+              <div class="input-group">
+                <input type="number" name="od_add" id="od_add" class="form-control rx-input"
+                       step="0.25" min="0" max="4" placeholder="2.25"
+                       data-eye="od" data-field="add" />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Live match preview for OD -->
+        <div class="card-footer p-0">
+          <div id="odPreview" class="rx-preview d-none p-3">
+            <div class="text-muted small fw-semibold mb-2">
+              <i class="bi bi-bullseye me-1"></i>Live Blank Preview — OD
+            </div>
+            <div id="odPreviewContent"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OS — Left Eye -->
+    <div class="col-md-6">
+      <div class="card shadow-sm h-100" id="osCard">
+        <div class="card-header fw-semibold d-flex align-items-center gap-2">
+          <span class="badge bg-success px-2 py-1" style="font-size:.8rem;">OS</span>
+          Left Eye
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label fw-semibold">Sphere (D)</label>
+              <div class="input-group">
+                <input type="number" name="os_sphere" id="os_sphere" class="form-control rx-input"
+                       step="0.25" min="-30" max="30" placeholder="-2.75"
+                       data-eye="os" data-field="sphere" />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Cylinder (D)</label>
+              <div class="input-group">
+                <input type="number" name="os_cylinder" id="os_cylinder" class="form-control rx-input"
+                       step="0.25" min="-10" max="10" placeholder="-0.75"
+                       data-eye="os" data-field="cylinder" />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Axis (°)</label>
+              <div class="input-group">
+                <input type="number" name="os_axis" id="os_axis" class="form-control"
+                       step="1" min="1" max="180" placeholder="175" />
+                <span class="input-group-text">&deg;</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold">Add Power (D)</label>
+              <div class="input-group">
+                <input type="number" name="os_add" id="os_add" class="form-control rx-input"
+                       step="0.25" min="0" max="4" placeholder="2.25"
+                       data-eye="os" data-field="add" />
+                <span class="input-group-text">D</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Live match preview for OS -->
+        <div class="card-footer p-0">
+          <div id="osPreview" class="rx-preview d-none p-3">
+            <div class="text-muted small fw-semibold mb-2">
+              <i class="bi bi-bullseye me-1"></i>Live Blank Preview — OS
+            </div>
+            <div id="osPreviewContent"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Frame / PD info -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-semibold">
+      <i class="bi bi-rulers me-1"></i>Frame &amp; PD
+    </div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-sm-3">
+          <label class="form-label fw-semibold">PD (mm)</label>
+          <div class="input-group">
+            <input type="number" name="frame_pd" class="form-control"
+                   step="0.5" min="50" max="80" placeholder="63.5" />
+            <span class="input-group-text">mm</span>
+          </div>
+        </div>
+        <div class="col-sm-3">
+          <label class="form-label fw-semibold">Frame Size <span class="text-muted fw-normal">(optional)</span></label>
+          <input type="text" name="frame_size" class="form-control" maxlength="20"
+                 placeholder="e.g. 52-18-140" />
+          <div class="form-text">eye-bridge-temple in mm</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notes -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-semibold">
+      <i class="bi bi-journal-text me-1"></i>Notes <span class="text-muted fw-normal">(optional)</span>
+    </div>
+    <div class="card-body">
+      <textarea name="notes" class="form-control" rows="2"
+                placeholder="Special instructions, coating requests, urgency notes…"></textarea>
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <button type="submit" class="btn btn-primary btn-lg">
+      <i class="bi bi-check-lg me-1"></i>Create Job &amp; Match Blanks
+    </button>
+    <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary btn-lg">Cancel</a>
+  </div>
+
+</form>
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .rx-preview {
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .match-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 0.85rem;
+  }
+  .match-item:last-child { border-bottom: none; }
+  .confidence-bar-wrap {
+    flex: 1;
+    height: 6px;
+    background: var(--bg-secondary);
+    border-radius: 3px;
+    overflow: hidden;
+    min-width: 60px;
+  }
+  .confidence-bar {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+  .conf-high  { background: #198754; }
+  .conf-mid   { background: #ffc107; }
+  .conf-low   { background: #dc3545; }
+</style>
+
+<script>
+(function () {
+  'use strict';
+
+  const eyes = ['od', 'os'];
+  const debounceMs = 400;
+  let timers = { od: null, os: null };
+
+  function getEyeValues(eye) {
+    return {
+      sphere:   document.getElementById(eye + '_sphere')?.value.trim()   || '',
+      cylinder: document.getElementById(eye + '_cylinder')?.value.trim() || '',
+      add:      document.getElementById(eye + '_add')?.value.trim()      || '',
+      material: document.getElementById('materialPref')?.value.trim()    || '',
+    };
+  }
+
+  function confClass(score) {
+    if (score >= 70) return 'conf-high';
+    if (score >= 40) return 'conf-mid';
+    return 'conf-low';
+  }
+
+  function buildPreviewHtml(matches) {
+    if (!matches || matches.length === 0) {
+      return '<div class="text-warning small"><i class="bi bi-exclamation-triangle me-1"></i>No matching blanks in stock.</div>';
+    }
+    let html = '';
+    matches.forEach(function (m) {
+      const cls = confClass(m.confidence);
+      html += `
+        <div class="match-item">
+          <span class="drawer-badge">${m.drawer_location}</span>
+          <span class="fw-semibold" style="min-width:90px">${m.material}</span>
+          <span class="text-muted font-monospace" style="min-width:110px;font-size:.78rem">${m.power_range}</span>
+          <div class="confidence-bar-wrap">
+            <div class="confidence-bar ${cls}" style="width:${m.confidence}%"></div>
+          </div>
+          <span class="fw-bold" style="min-width:34px;text-align:right">${m.confidence}<span class="text-muted fw-normal">%</span></span>
+          <span class="text-muted small" style="min-width:28px">x${m.quantity}</span>
+        </div>`;
+    });
+    return html;
+  }
+
+  function fetchPreview(eye) {
+    const vals = getEyeValues(eye);
+    if (!vals.sphere) {
+      hidePreview(eye);
+      return;
+    }
+
+    const previewEl  = document.getElementById(eye + 'Preview');
+    const contentEl  = document.getElementById(eye + 'PreviewContent');
+
+    contentEl.innerHTML = '<div class="text-muted small"><i class="bi bi-hourglass-split me-1"></i>Searching…</div>';
+    previewEl.classList.remove('d-none');
+
+    fetch('/api/rx-match', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sphere:   vals.sphere   || null,
+        cylinder: vals.cylinder || null,
+        add:      vals.add      || null,
+        material: vals.material || null,
+      }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.error) {
+        contentEl.innerHTML = '<div class="text-danger small">' + data.error + '</div>';
+      } else {
+        contentEl.innerHTML = buildPreviewHtml(data);
+      }
+    })
+    .catch(function () {
+      contentEl.innerHTML = '<div class="text-muted small">Could not load preview.</div>';
+    });
+  }
+
+  function hidePreview(eye) {
+    document.getElementById(eye + 'Preview').classList.add('d-none');
+  }
+
+  function schedulePreview(eye) {
+    clearTimeout(timers[eye]);
+    timers[eye] = setTimeout(function () { fetchPreview(eye); }, debounceMs);
+  }
+
+  // Attach listeners to all Rx inputs
+  document.querySelectorAll('.rx-input').forEach(function (input) {
+    input.addEventListener('input', function () {
+      schedulePreview(input.dataset.eye);
+    });
+  });
+
+  // Material preference also refreshes both previews
+  const matPref = document.getElementById('materialPref');
+  if (matPref) {
+    matPref.addEventListener('change', function () {
+      eyes.forEach(function (eye) {
+        const sphere = document.getElementById(eye + '_sphere')?.value.trim();
+        if (sphere) schedulePreview(eye);
+      });
+    });
+  }
+})();
+</script>
+{% endblock %}

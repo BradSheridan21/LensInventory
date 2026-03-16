@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Rx Pattern Analyzer — OptiLab{% endblock %}
+{% block content %}
+<div class="rx-analyzer-page">
+  <div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+      <h2 style="background:linear-gradient(135deg,#00ff88,#00d4ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:900;">&#x1F52C; Rx PATTERN ANALYZER</h2>
+      <p class="text-muted">Statistical analysis of prescription patterns vs. your current inventory</p>
+    </div>
+    <div id="analysisStatus" class="badge bg-secondary">Loading...</div>
+  </div>
+
+  <!-- Stats summary row -->
+  <div class="row g-3 mb-4" id="summaryRow">
+    <div class="col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-info" id="statJobs">&#x2014;</div>
+        <div class="text-muted small">Jobs Analyzed</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-success" id="statPrescs">&#x2014;</div>
+        <div class="text-muted small">Prescriptions</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-warning" id="statTopCoverage">&#x2014;</div>
+        <div class="text-muted small">Top Blank Coverage</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-danger" id="statGaps">&#x2014;</div>
+        <div class="text-muted small">Coverage Gaps</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Power Distribution Chart -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">&#x1F4CA; Power Range Distribution</div>
+        <div class="card-body">
+          <canvas id="powerDistChart" height="200"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Sphere Powers -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">&#x1F3AF; Most Common Sphere Values</div>
+        <div class="card-body" id="topSpheresContent" style="max-height:300px;overflow-y:auto;">
+          Loading...
+        </div>
+      </div>
+    </div>
+
+    <!-- Blank Coverage Rankings -->
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-header">&#x1F3C6; Lens Blank Coverage Rankings <small class="text-muted">&#x2014; Which blanks cover the most Rx?</small></div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Drawer</th>
+                  <th>Material</th>
+                  <th>Power Range</th>
+                  <th>Rx Covered</th>
+                  <th>Coverage %</th>
+                  <th>Stock</th>
+                </tr>
+              </thead>
+              <tbody id="coverageTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gaps Analysis -->
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-header">&#x26A0;&#xFE0F; Coverage Gaps</div>
+        <div class="card-body" id="gapsContent">Loading...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.coverage-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.05); }
+.coverage-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #00ff88, #00d4ff); }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+async function loadRxAnalysis() {
+  const statusEl = document.getElementById('analysisStatus');
+  let res;
+  try {
+    res = await fetch('/api/rx-analyzer');
+  } catch (e) {
+    statusEl.textContent = 'Network error';
+    statusEl.className = 'badge bg-danger';
+    return;
+  }
+
+  if (!res.ok) {
+    statusEl.textContent = 'No data';
+    statusEl.className = 'badge bg-warning';
+    ['topSpheresContent', 'coverageTable', 'gapsContent'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '<p class="text-muted text-center py-3">No job data available yet. Add Rx jobs to see analysis.</p>';
+    });
+    return;
+  }
+
+  const d = await res.json();
+
+  statusEl.textContent = d.date_range;
+  statusEl.className = 'badge bg-success';
+  document.getElementById('statJobs').textContent = d.total_jobs_analyzed;
+  document.getElementById('statPrescs').textContent = d.total_prescriptions;
+  document.getElementById('statTopCoverage').textContent = (d.blank_coverage[0]?.coverage_pct || 0) + '%';
+  document.getElementById('statGaps').textContent = d.uncovered_demand.length;
+
+  // Power distribution chart
+  const dist = d.power_distribution;
+  new Chart(document.getElementById('powerDistChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['High Minus (\u2264\u22126)', 'Mid Minus (\u22126 to \u22123)', 'Low Minus (\u22123 to 0)', 'Plano', 'Low Plus (0 to +3)', 'High Plus (>+3)'],
+      datasets: [{
+        data: [dist.high_minus, dist.mid_minus, dist.low_minus, dist.plano, dist.low_plus, dist.high_plus],
+        backgroundColor: ['#1E40AF','#3B82F6','#60A5FA','#F3F4F6','#FCD34D','#DC2626'],
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1
+      }]
+    },
+    options: {
+      plugins: { legend: { labels: { color: '#aaa', font: { size: 10 } } } }
+    }
+  });
+
+  // Top spheres
+  document.getElementById('topSpheresContent').innerHTML = d.top_sphere_powers.map((s, i) => `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+      <span style="min-width:16px;color:#888;font-size:0.75rem;">${i+1}.</span>
+      <span style="min-width:50px;font-weight:bold;color:${s.power < 0 ? '#60A5FA' : s.power > 0 ? '#FCD34D' : '#aaa'};">${s.power > 0 ? '+' : ''}${s.power}</span>
+      <div style="flex:1;background:rgba(255,255,255,0.05);border-radius:4px;height:8px;">
+        <div style="width:${s.pct}%;height:100%;background:${s.power < 0 ? '#3B82F6' : '#FCD34D'};border-radius:4px;"></div>
+      </div>
+      <span style="min-width:45px;text-align:right;font-size:0.75rem;color:#888;">${s.count} (${s.pct}%)</span>
+    </div>
+  `).join('');
+
+  // Coverage table
+  document.getElementById('coverageTable').innerHTML = d.blank_coverage.map((b, i) => `
+    <tr>
+      <td><strong>${i+1}</strong></td>
+      <td><code>${b.drawer}</code></td>
+      <td><small>${b.material}</small></td>
+      <td><small>${b.power_min} to ${b.power_max}</small></td>
+      <td>${b.prescriptions_covered}</td>
+      <td>
+        <div class="coverage-bar"><div class="coverage-fill" style="width:${b.coverage_pct}%;"></div></div>
+        <small>${b.coverage_pct}%</small>
+      </td>
+      <td><span class="badge ${b.quantity === 0 ? 'bg-danger' : b.quantity <= 5 ? 'bg-warning text-dark' : 'bg-success'}">${b.quantity}</span></td>
+    </tr>
+  `).join('');
+
+  // Gaps
+  if (d.uncovered_demand.length === 0) {
+    document.getElementById('gapsContent').innerHTML = '<div class="text-success text-center py-3">&#x2705; All top prescription powers are covered by your current inventory!</div>';
+  } else {
+    document.getElementById('gapsContent').innerHTML = `
+      <p class="text-muted small">These high-demand power values have NO matching blank in current inventory:</p>
+      ${d.uncovered_demand.map(g => `
+        <div class="alert alert-warning d-flex justify-content-between align-items-center py-2 px-3 mb-2">
+          <strong>${g.power > 0 ? '+' : ''}${g.power}</strong>
+          <span class="badge bg-warning text-dark">${g.count} Rx demand</span>
+        </div>
+      `).join('')}
+      <p class="text-muted small mt-2">Consider adding blanks that cover these power ranges.</p>
+    `;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadRxAnalysis);
+</script>
+{% endblock %}

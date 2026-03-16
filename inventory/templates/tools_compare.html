@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Compare Blanks — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="mb-0"><i class="bi bi-layout-split me-2 text-primary"></i>Blank Comparison</h2>
+    <div class="text-muted small mt-1">
+      Comparing {{ lenses|length }} blank{{ 's' if lenses|length != 1 else '' }}.
+      Cells highlighted in yellow differ from the first blank.
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('tools') }}#compare" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Back to Tools
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-house me-1"></i>Dashboard
+    </a>
+  </div>
+</div>
+
+{% if not lenses %}
+<div class="alert alert-warning text-center py-5">
+  <i class="bi bi-exclamation-triangle fs-1 d-block mb-2"></i>
+  No valid lens IDs provided.
+  <div class="mt-2">
+    <a href="{{ url_for('index') }}" class="btn btn-primary btn-sm">Browse Inventory</a>
+  </div>
+</div>
+
+{% elif lenses|length == 1 %}
+<div class="alert alert-info text-center py-4">
+  <i class="bi bi-info-circle fs-2 d-block mb-2"></i>
+  Add at least one more blank to compare. Use the <strong>+ Compare</strong> button on inventory rows.
+</div>
+
+{% else %}
+
+<!-- Comparison table -->
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle mb-0" id="compareTable">
+      <thead class="table-dark">
+        <tr>
+          <th style="min-width:160px;">Property</th>
+          {% for lens in lenses %}
+          <th class="text-center" style="min-width:160px;">
+            <div class="fw-bold">{{ lens.drawer_location }}</div>
+            <div class="small text-muted mt-1">ID #{{ lens.id }}</div>
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+
+        <!-- Material -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Material</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center {% if loop.index0 > 0 and lens.material != base.material %}compare-diff{% endif %}">
+            {% if lens.material == 'CR-39' %}
+              <span class="badge bg-primary">{{ lens.material }}</span>
+            {% elif lens.material == 'Polycarbonate' %}
+              <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+            {% elif lens.material == 'Trivex' %}
+              <span class="badge bg-success">{{ lens.material }}</span>
+            {% elif 'Hi-Index' in lens.material %}
+              <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ lens.material }}</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Lens Type -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Lens Type</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          {% set lt = lens.lens_type or 'single_vision' %}
+          {% set bt = base.lens_type or 'single_vision' %}
+          <td class="text-center {% if loop.index0 > 0 and lt != bt %}compare-diff{% endif %}">
+            <span class="badge bg-secondary">{{ lt | replace('_', ' ') | title }}</span>
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Base Curve -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Base Curve</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center font-monospace {% if loop.index0 > 0 and lens.base_curve != base.base_curve %}compare-diff{% endif %}">
+            {{ "%.2f"|format(lens.base_curve) }}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Diameter -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Diameter</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center font-monospace {% if loop.index0 > 0 and lens.diameter != base.diameter %}compare-diff{% endif %}">
+            {{ "%.1f"|format(lens.diameter) }} mm
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Power Range -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Power Range</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center font-monospace {% if loop.index0 > 0 and (lens.power_min != base.power_min or lens.power_max != base.power_max) %}compare-diff{% endif %}">
+            {{ lens.power_range_display }}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Power Span -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Power Span</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          {% set span = lens.power_max - lens.power_min %}
+          {% set bspan = base.power_max - base.power_min %}
+          <td class="text-center font-monospace {% if loop.index0 > 0 and span != bspan %}compare-diff{% endif %}">
+            {{ "%.2f"|format(span) }} D
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Cyl Power -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Max Cylinder</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center font-monospace {% if loop.index0 > 0 and lens.cyl_power != base.cyl_power %}compare-diff{% endif %}">
+            {% if lens.cyl_power is not none %}
+              {{ "%+.2f"|format(lens.cyl_power) }} D
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Add Power -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Add Power</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center font-monospace {% if loop.index0 > 0 and lens.add_power != base.add_power %}compare-diff{% endif %}">
+            {% if lens.add_power is not none %}
+              {{ "%+.2f"|format(lens.add_power) }} D
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Coating -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Coating</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center {% if loop.index0 > 0 and lens.coating != base.coating %}compare-diff{% endif %}">
+            {{ lens.coating or '—' }}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Tint -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Tint</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center {% if loop.index0 > 0 and lens.tint != base.tint %}compare-diff{% endif %}">
+            {{ lens.tint or '—' }}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Quantity -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Quantity</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center {% if loop.index0 > 0 and lens.quantity != base.quantity %}compare-diff{% endif %}">
+            <span class="fw-bold {% if lens.is_low_stock %}text-danger{% endif %}">
+              {{ lens.quantity }}
+              {% if lens.is_low_stock %}
+                <i class="bi bi-exclamation-triangle-fill text-warning ms-1" title="Low stock"></i>
+              {% endif %}
+            </span>
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Reorder Point -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Reorder Point</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          <td class="text-center {% if loop.index0 > 0 and lens.reorder_point != base.reorder_point %}compare-diff{% endif %}">
+            {{ lens.reorder_point }}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Health Score -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Health Score</td>
+          {% for lens in lenses %}
+          {% set hgrade = lens.health_grade %}
+          {% set hscore = lens.health_score %}
+          <td class="text-center">
+            <span class="fw-bold text-{{ hgrade[1] }}">{{ hscore }}/100</span>
+            <span class="badge bg-{{ hgrade[1] }} ms-1">{{ hgrade[0] }}</span>
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Days Remaining -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Days Remaining</td>
+          {% for lens in lenses %}
+          {% set days = lens.days_of_stock_remaining %}
+          <td class="text-center {% if days is not none and days <= 7 %}text-danger{% elif days is not none and days <= 14 %}text-warning{% endif %}">
+            {% if days is not none %}
+              <strong>{{ days }}</strong> days
+            {% else %}
+              <span class="text-muted">Unknown</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Supplier -->
+        <tr>
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Supplier</td>
+          {% for lens in lenses %}
+          {% set base = lenses[0] %}
+          {% set sup = lens.supplier.name if lens.supplier else none %}
+          {% set bsup = base.supplier.name if base.supplier else none %}
+          <td class="text-center {% if loop.index0 > 0 and sup != bsup %}compare-diff{% endif %}">
+            {% if lens.supplier %}
+              <a href="{{ url_for('supplier_detail', supplier_id=lens.supplier.id) }}"
+                 class="text-decoration-none">{{ lens.supplier.name }}</a>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+
+        <!-- Actions -->
+        <tr class="table-secondary">
+          <td class="fw-semibold text-muted small text-uppercase" style="letter-spacing:.05em;">Actions</td>
+          {% for lens in lenses %}
+          <td class="text-center">
+            <a href="{{ url_for('edit_lens', lens_id=lens.id) }}"
+               class="btn btn-outline-primary btn-sm me-1" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </a>
+            <a href="{{ url_for('lens_history', lens_id=lens.id) }}"
+               class="btn btn-outline-secondary btn-sm" title="History">
+              <i class="bi bi-clock-history"></i>
+            </a>
+          </td>
+          {% endfor %}
+        </tr>
+
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+
+{% block scripts %}
+<style>
+  .compare-diff {
+    background-color: rgba(255, 193, 7, 0.25) !important;
+  }
+  [data-theme="dark"] .compare-diff {
+    background-color: rgba(255, 193, 7, 0.15) !important;
+  }
+  #compareTable th, #compareTable td {
+    padding: 0.6rem 0.85rem;
+    vertical-align: middle;
+  }
+  #compareTable thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background-color: var(--table-head-bg);
+  }
+  #compareTable tbody td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--surface);
+    border-right: 2px solid var(--border);
+  }
+</style>
+{% endblock %}

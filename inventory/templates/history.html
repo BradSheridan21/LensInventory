@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Stock History — {{ lens.drawer_location }}: {{ lens.material }} BC {{ "%.2f"|format(lens.base_curve) }} — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2">
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div>
+    <h2 class="mb-0">
+      <i class="bi bi-clock-history me-2 text-primary"></i>Stock History
+    </h2>
+    <div class="text-muted small mt-1">
+      <span class="drawer-badge me-1">{{ lens.drawer_location }}</span>
+      {{ lens.material }} &mdash; BC {{ "%.2f"|format(lens.base_curve) }} &mdash; {{ "%.1f"|format(lens.diameter) }} mm
+    </div>
+  </div>
+</div>
+
+<!-- Stat cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card stat-card primary h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Current Stock</div>
+        <div class="fs-2 fw-bold text-primary">{{ lens.quantity }}</div>
+        <div class="text-muted small">pairs in drawer {{ lens.drawer_location }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card success h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Total Transactions</div>
+        <div class="fs-2 fw-bold text-success">{{ transactions|length }}</div>
+        <div class="text-muted small">recorded stock changes</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card warning h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">30-Day Usage</div>
+        <div class="fs-2 fw-bold text-warning">{{ consumption_30d }}</div>
+        <div class="text-muted small">units consumed (last 30 days)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Transaction table -->
+{% if transactions %}
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>Date / Time</th>
+          <th>Type</th>
+          <th>Change</th>
+          <th>Balance After</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for txn in transactions %}
+        <tr>
+          <td class="text-muted small font-monospace">
+            {{ txn.created_at.strftime('%b %d, %Y %I:%M %p') }}
+          </td>
+          <td>
+            {% if txn.transaction_type == 'receive' %}
+              <span class="badge bg-success">receive</span>
+            {% elif txn.transaction_type == 'adjustment' %}
+              <span class="badge bg-primary">adjustment</span>
+            {% elif txn.transaction_type == 'job_pull' %}
+              <span class="badge bg-warning text-dark">
+                <i class="bi bi-clipboard2-pulse me-1"></i>job pull
+              </span>
+            {% elif txn.transaction_type == 'waste' %}
+              <span class="badge bg-danger">
+                <i class="bi bi-x-circle-fill me-1"></i>waste
+              </span>
+            {% else %}
+              <span class="badge bg-secondary">{{ txn.transaction_type }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if txn.delta > 0 %}
+              <span class="fw-bold text-success">+{{ txn.delta }}</span>
+            {% else %}
+              <span class="fw-bold text-danger">{{ txn.delta }}</span>
+            {% endif %}
+          </td>
+          <td class="fw-semibold">{{ txn.quantity_after }}</td>
+          <td class="text-muted small">{{ txn.note or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-info text-center py-5">
+  <i class="bi bi-clock-history fs-1 d-block mb-2"></i>
+  <strong>No transaction history yet.</strong><br>
+  Stock changes will be recorded here.
+</div>
+{% endif %}
+
+<div class="mt-4">
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+  </a>
+</div>
+{% endblock %}

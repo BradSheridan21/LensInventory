@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lens Lab — Live Display</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & Base ──────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0a0f;
+      --bg2:       #0e0e1a;
+      --bg3:       #13131f;
+      --border:    rgba(0,255,200,0.12);
+      --cyan:      #00ffe0;
+      --green:     #00ff88;
+      --amber:     #ffb300;
+      --red:       #ff3860;
+      --blue:      #3d9bff;
+      --purple:    #b060ff;
+      --text:      #e2e8f0;
+      --text-dim:  #8892a4;
+      --glow-cyan: 0 0 12px rgba(0,255,224,0.5), 0 0 30px rgba(0,255,224,0.2);
+      --glow-green:0 0 12px rgba(0,255,136,0.5), 0 0 30px rgba(0,255,136,0.2);
+      --glow-amber:0 0 12px rgba(255,179,0,0.5),  0 0 30px rgba(255,179,0,0.2);
+      --glow-red:  0 0 12px rgba(255,56,96,0.6),  0 0 30px rgba(255,56,96,0.25);
+    }
+
+    html, body {
+      width: 100vw; height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 16px;
+    }
+
+    /* ── Scanline overlay ─────────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.04) 2px,
+        rgba(0,0,0,0.04) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Grid layout ──────────────────────────────────────────────────────── */
+    #tv-root {
+      display: grid;
+      grid-template-rows: 64px 100px 1fr 36px;
+      grid-template-columns: 1fr;
+      height: 100vh;
+      width: 100vw;
+      gap: 0;
+    }
+
+    /* ── Top header bar ───────────────────────────────────────────────────── */
+    #tv-header {
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+      background: linear-gradient(90deg, #0d0d1f 0%, #0a0a14 100%);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+    #tv-header::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      opacity: 0.6;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .header-logo {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: var(--cyan);
+      text-shadow: var(--glow-cyan);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+    }
+    .header-logo span {
+      color: var(--text-dim);
+      font-weight: 400;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+      display: block;
+      margin-top: -4px;
+    }
+
+    .live-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--green);
+      text-transform: uppercase;
+    }
+    .live-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: var(--glow-green);
+      animation: pulse-dot 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.75); }
+    }
+
+    .header-datetime {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+    #tv-clock {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--cyan);
+      text-shadow: var(--glow-cyan);
+      letter-spacing: 4px;
+    }
+    #tv-date {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    /* ── Today's production bar ───────────────────────────────────────────── */
+    #tv-stats-bar {
+      grid-row: 2;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 8px 20px;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      align-items: center;
+    }
+
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 18px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-pill::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .stat-pill.cyan::before  { background: var(--cyan);  box-shadow: var(--glow-cyan); }
+    .stat-pill.green::before { background: var(--green); box-shadow: var(--glow-green); }
+    .stat-pill.amber::before { background: var(--amber); box-shadow: var(--glow-amber); }
+    .stat-pill.red::before   { background: var(--red);   box-shadow: var(--glow-red); }
+
+    .stat-pill-icon {
+      font-size: 1.8rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .stat-pill-body {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .stat-pill-value {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.6rem;
+      font-weight: 900;
+      line-height: 1;
+      transition: color 0.5s ease;
+    }
+    .stat-pill.cyan  .stat-pill-value { color: var(--cyan);  text-shadow: var(--glow-cyan); }
+    .stat-pill.green .stat-pill-value { color: var(--green); text-shadow: var(--glow-green); }
+    .stat-pill.amber .stat-pill-value { color: var(--amber); text-shadow: var(--glow-amber); }
+    .stat-pill.red   .stat-pill-value { color: var(--red);   text-shadow: var(--glow-red); }
+
+    .stat-pill-label {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* ── Main content area ────────────────────────────────────────────────── */
+    #tv-main {
+      grid-row: 3;
+      display: grid;
+      grid-template-columns: 320px 260px 1fr 260px;
+      grid-template-rows: 1fr 1fr;
+      gap: 8px;
+      padding: 8px 20px;
+      overflow: hidden;
+    }
+
+    /* ── Panel base styles ───────────────────────────────────────────────── */
+    .tv-panel {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+    .tv-panel::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 10%; right: 10%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+      opacity: 0.3;
+    }
+    .tv-panel-header {
+      padding: 8px 14px 6px;
+      font-size: 0.62rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tv-panel-body {
+      flex: 1;
+      padding: 10px 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Health panel ─────────────────────────────────────────────────────── */
+    #panel-health {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .health-gauge-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .gauge-container {
+      position: relative;
+      width: 160px;
+      height: 80px;
+      overflow: hidden;
+      margin: 0 auto;
+    }
+    .gauge-bg {
+      position: absolute;
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      border: 14px solid #1a1a2e;
+      top: 0;
+      left: 0;
+    }
+    .gauge-fill {
+      position: absolute;
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      border: 14px solid transparent;
+      top: 0;
+      left: 0;
+      transform-origin: 80px 80px;
+      transform: rotate(-90deg);
+      transition: transform 1.2s cubic-bezier(0.4,0,0.2,1),
+                  border-top-color 1s ease,
+                  border-right-color 1s ease;
+    }
+    .gauge-center-text {
+      position: absolute;
+      bottom: 0;
+      left: 0; right: 0;
+      text-align: center;
+    }
+    .gauge-pct {
+      font-family: 'Orbitron', monospace;
+      font-size: 2rem;
+      font-weight: 900;
+      line-height: 1;
+    }
+    .gauge-grade {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 3px;
+      color: var(--text-dim);
+    }
+    .health-meta {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      margin-top: 6px;
+    }
+    .health-meta-item {
+      text-align: center;
+    }
+    .health-meta-num {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    .health-meta-label {
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* ── Jobs panel ───────────────────────────────────────────────────────── */
+    #panel-jobs {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .jobs-big-num {
+      font-family: 'Orbitron', monospace;
+      font-size: 3rem;
+      font-weight: 900;
+      text-align: center;
+      line-height: 1;
+      margin: 6px 0 2px;
+      color: var(--blue);
+      text-shadow: 0 0 14px rgba(61,155,255,0.6);
+    }
+    .jobs-label {
+      text-align: center;
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .rush-badge {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: rgba(255,56,96,0.15);
+      border: 1.5px solid var(--red);
+      border-radius: 8px;
+      padding: 6px 12px;
+      margin: 10px 4px 0;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--red);
+      text-shadow: var(--glow-red);
+      animation: rush-pulse 1.4s ease-in-out infinite;
+    }
+    .rush-badge.visible { display: flex; }
+    @keyframes rush-pulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(255,56,96,0.3); opacity: 1; }
+      50% { box-shadow: 0 0 20px rgba(255,56,96,0.7); opacity: 0.85; }
+    }
+    .jobs-completed-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .jobs-completed-num {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--green);
+    }
+    .jobs-completed-label {
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* ── Leaderboard panel ────────────────────────────────────────────────── */
+    #panel-leaderboard {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    .lb-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 4px;
+      border-radius: 6px;
+      margin-bottom: 2px;
+      transition: background 0.3s;
+    }
+    .lb-row:hover { background: rgba(255,255,255,0.04); }
+    .lb-rank {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.1rem;
+      font-weight: 900;
+      width: 28px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .lb-rank.rank-1 { color: #ffd700; text-shadow: 0 0 10px rgba(255,215,0,0.6); }
+    .lb-rank.rank-2 { color: #c0c0c0; text-shadow: 0 0 10px rgba(192,192,192,0.5); }
+    .lb-rank.rank-3 { color: #cd7f32; text-shadow: 0 0 10px rgba(205,127,50,0.5); }
+    .lb-rank.rank-4, .lb-rank.rank-5 { color: var(--text-dim); }
+    .lb-avatar { font-size: 1.3rem; flex-shrink: 0; }
+    .lb-info { flex: 1; min-width: 0; }
+    .lb-name {
+      font-weight: 700;
+      font-size: 0.9rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lb-level {
+      font-size: 0.58rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .lb-xp {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--cyan);
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .lb-xp-label {
+      font-size: 0.52rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .lb-empty {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.8rem;
+      padding: 20px 0;
+    }
+
+    /* ── Inventory total panel ────────────────────────────────────────────── */
+    #panel-inventory {
+      grid-column: 4;
+      grid-row: 1;
+    }
+    .inv-big-num {
+      font-family: 'Orbitron', monospace;
+      font-size: 2.4rem;
+      font-weight: 900;
+      text-align: center;
+      line-height: 1;
+      margin: 8px 0 2px;
+      color: var(--green);
+      text-shadow: var(--glow-green);
+    }
+    .inv-label {
+      text-align: center;
+      font-size: 0.58rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+    .inv-warn-row {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .inv-warn-item { text-align: center; }
+    .inv-warn-num {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+    .inv-warn-num.amber { color: var(--amber); text-shadow: var(--glow-amber); }
+    .inv-warn-num.red   { color: var(--red);   text-shadow: var(--glow-red); }
+    .inv-warn-label {
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* ── Activity feed panel ──────────────────────────────────────────────── */
+    #panel-activity {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+    .activity-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: hidden;
+      flex: 1;
+    }
+    .activity-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.025);
+      border: 1px solid rgba(255,255,255,0.04);
+      font-size: 0.8rem;
+      opacity: 0;
+      transform: translateX(-12px);
+      animation: slide-in 0.4s ease forwards;
+      flex-shrink: 0;
+    }
+    @keyframes slide-in {
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .activity-time {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--text-dim);
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      padding: 2px 6px;
+      flex-shrink: 0;
+      letter-spacing: 1px;
+    }
+    .activity-icon { font-size: 1rem; flex-shrink: 0; }
+    .activity-text { flex: 1; min-width: 0; color: var(--text); }
+    .activity-item.type-receive  .activity-text { color: var(--cyan); }
+    .activity-item.type-job_pull .activity-text { color: var(--blue); }
+    .activity-item.type-waste    .activity-text { color: var(--red); }
+    .activity-item.type-adjustment .activity-text { color: var(--amber); }
+
+    /* ── Material chart panel ─────────────────────────────────────────────── */
+    #panel-materials {
+      grid-column: 3 / 5;
+      grid-row: 2;
+    }
+    .mat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      overflow: hidden;
+    }
+    .mat-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mat-name {
+      font-size: 0.72rem;
+      font-weight: 700;
+      width: 90px;
+      flex-shrink: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-dim);
+    }
+    .mat-bar-wrap {
+      flex: 1;
+      height: 16px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+    .mat-bar {
+      height: 100%;
+      border-radius: 8px;
+      transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+      position: relative;
+    }
+    .mat-bar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 70%, rgba(255,255,255,0.2));
+      border-radius: 8px;
+    }
+    .mat-bar-0 { background: linear-gradient(90deg, var(--cyan), rgba(0,255,224,0.5)); box-shadow: 0 0 8px rgba(0,255,224,0.3); }
+    .mat-bar-1 { background: linear-gradient(90deg, var(--green), rgba(0,255,136,0.5)); box-shadow: 0 0 8px rgba(0,255,136,0.3); }
+    .mat-bar-2 { background: linear-gradient(90deg, var(--blue), rgba(61,155,255,0.5)); box-shadow: 0 0 8px rgba(61,155,255,0.3); }
+    .mat-bar-3 { background: linear-gradient(90deg, var(--amber), rgba(255,179,0,0.5)); box-shadow: 0 0 8px rgba(255,179,0,0.3); }
+    .mat-bar-4 { background: linear-gradient(90deg, var(--purple), rgba(176,96,255,0.5)); box-shadow: 0 0 8px rgba(176,96,255,0.3); }
+    .mat-total {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text-dim);
+      width: 52px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    /* ── Bottom ticker ────────────────────────────────────────────────────── */
+    #tv-ticker {
+      grid-row: 4;
+      background: #080810;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      position: relative;
+    }
+    #tv-ticker::before {
+      content: 'ALERTS';
+      font-family: 'Orbitron', monospace;
+      font-size: 0.6rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: var(--amber);
+      text-shadow: var(--glow-amber);
+      background: #080810;
+      padding: 0 14px;
+      z-index: 2;
+      position: relative;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border);
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+    .ticker-label {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.6rem;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: var(--amber);
+      text-shadow: var(--glow-amber);
+      background: #080810;
+      padding: 0 14px;
+      z-index: 2;
+      position: relative;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border);
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+    .ticker-track {
+      flex: 1;
+      overflow: hidden;
+      height: 100%;
+      position: relative;
+    }
+    .ticker-inner {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      white-space: nowrap;
+      animation: ticker-scroll 40s linear infinite;
+      will-change: transform;
+    }
+    .ticker-inner:hover { animation-play-state: paused; }
+    @keyframes ticker-scroll {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 28px 0 0;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: var(--text-dim);
+    }
+    .ticker-item.warn { color: var(--amber); }
+    .ticker-item.critical { color: var(--red); }
+    .ticker-item.info { color: var(--cyan); }
+    .ticker-sep {
+      display: inline-block;
+      width: 1px;
+      height: 14px;
+      background: var(--border);
+      margin: 0 20px 0 0;
+      vertical-align: middle;
+    }
+
+    /* ── Number flip animation ────────────────────────────────────────────── */
+    .num-changed {
+      animation: num-flash 0.6s ease;
+    }
+    @keyframes num-flash {
+      0% { opacity: 0.3; transform: translateY(-4px); }
+      60% { opacity: 1; transform: translateY(1px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Exit hint ────────────────────────────────────────────────────────── */
+    #exit-hint {
+      position: fixed;
+      bottom: 44px;
+      right: 18px;
+      font-size: 0.6rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.15);
+      pointer-events: none;
+      z-index: 10000;
+    }
+
+    /* ── Connection status ────────────────────────────────────────────────── */
+    #conn-status {
+      position: fixed;
+      top: 68px;
+      right: 16px;
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 20px;
+      transition: all 0.4s ease;
+      z-index: 1000;
+    }
+    #conn-status.ok { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.25); }
+    #conn-status.err { background: rgba(255,56,96,0.1); color: var(--red); border: 1px solid rgba(255,56,96,0.25); }
+  </style>
+</head>
+<body>
+
+<div id="tv-root">
+
+  <!-- ── Header ─────────────────────────────────────────────────────────── -->
+  <header id="tv-header">
+    <div class="header-brand">
+      <div class="header-logo">
+        &#x1F52C; LENS LAB
+        <span>INVENTORY OPERATIONS CENTER</span>
+      </div>
+    </div>
+    <div class="live-indicator">
+      <div class="live-dot"></div>
+      LIVE
+    </div>
+    <div class="header-datetime">
+      <div id="tv-clock">--:--:--</div>
+      <div id="tv-date">Loading...</div>
+    </div>
+  </header>
+
+  <!-- ── Today's production stats bar ──────────────────────────────────── -->
+  <section id="tv-stats-bar">
+    <div class="stat-pill cyan">
+      <div class="stat-pill-icon">&#x1F4E6;</div>
+      <div class="stat-pill-body">
+        <div class="stat-pill-value" id="stat-received">—</div>
+        <div class="stat-pill-label">Units Received Today</div>
+      </div>
+    </div>
+    <div class="stat-pill green">
+      <div class="stat-pill-icon">&#x26A1;</div>
+      <div class="stat-pill-body">
+        <div class="stat-pill-value" id="stat-used">—</div>
+        <div class="stat-pill-label">Units Used Today</div>
+      </div>
+    </div>
+    <div class="stat-pill amber">
+      <div class="stat-pill-icon">&#x1F4BC;</div>
+      <div class="stat-pill-body">
+        <div class="stat-pill-value" id="stat-jobs-done">—</div>
+        <div class="stat-pill-label">Jobs Completed Today</div>
+      </div>
+    </div>
+    <div class="stat-pill red">
+      <div class="stat-pill-icon">&#x267B;&#xFE0F;</div>
+      <div class="stat-pill-body">
+        <div class="stat-pill-value" id="stat-waste">—</div>
+        <div class="stat-pill-label">Units Wasted Today</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Main panels ────────────────────────────────────────────────────── -->
+  <main id="tv-main">
+
+    <!-- Health gauge -->
+    <div class="tv-panel" id="panel-health">
+      <div class="tv-panel-header">&#x1F493; Inventory Health</div>
+      <div class="tv-panel-body" style="align-items:center; justify-content:center;">
+        <div class="health-gauge-wrap">
+          <div class="gauge-container">
+            <div class="gauge-bg"></div>
+            <div class="gauge-fill" id="gauge-fill"></div>
+            <div class="gauge-center-text">
+              <div class="gauge-pct" id="gauge-pct" style="color: var(--cyan);">—%</div>
+              <div class="gauge-grade" id="gauge-grade">COMPUTING</div>
+            </div>
+          </div>
+          <div class="health-meta">
+            <div class="health-meta-item">
+              <div class="health-meta-num amber" id="meta-low-stock">—</div>
+              <div class="health-meta-label">Low Stock</div>
+            </div>
+            <div class="health-meta-item">
+              <div class="health-meta-num red" id="meta-out-of-stock">—</div>
+              <div class="health-meta-label">Out of Stock</div>
+            </div>
+            <div class="health-meta-item">
+              <div class="health-meta-num cyan" id="meta-total-units" style="color:var(--cyan);">—</div>
+              <div class="health-meta-label">Total Units</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active jobs -->
+    <div class="tv-panel" id="panel-jobs">
+      <div class="tv-panel-header">&#x1F4CB; Active Jobs</div>
+      <div class="tv-panel-body" style="align-items:center; justify-content:center;">
+        <div class="jobs-big-num" id="jobs-active">—</div>
+        <div class="jobs-label">Active in Pipeline</div>
+        <div class="rush-badge" id="rush-badge">
+          &#x26A0;&#xFE0F; <span id="rush-count">0</span> RUSH
+        </div>
+        <div class="jobs-completed-row">
+          <div class="jobs-completed-num" id="jobs-completed">—</div>
+          <div class="jobs-completed-label">Completed<br>Today</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leaderboard -->
+    <div class="tv-panel" id="panel-leaderboard">
+      <div class="tv-panel-header">&#x1F3C6; Top Technicians</div>
+      <div class="tv-panel-body">
+        <div id="lb-list" class="lb-empty">No technician data</div>
+      </div>
+    </div>
+
+    <!-- Inventory totals -->
+    <div class="tv-panel" id="panel-inventory">
+      <div class="tv-panel-header">&#x1F4CA; Inventory Totals</div>
+      <div class="tv-panel-body" style="align-items:center; justify-content:center;">
+        <div class="inv-big-num" id="inv-total">—</div>
+        <div class="inv-label">Total Units On Hand</div>
+        <div class="inv-warn-row">
+          <div class="inv-warn-item">
+            <div class="inv-warn-num amber" id="inv-low-stock">—</div>
+            <div class="inv-warn-label">Low Stock<br>SKUs</div>
+          </div>
+          <div class="inv-warn-item">
+            <div class="inv-warn-num red" id="inv-out-stock">—</div>
+            <div class="inv-warn-label">Out of<br>Stock</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Activity feed -->
+    <div class="tv-panel" id="panel-activity">
+      <div class="tv-panel-header">&#x26A1; Live Activity Feed</div>
+      <div class="tv-panel-body">
+        <div id="activity-list" class="activity-list">
+          <div style="color:var(--text-dim);font-size:0.8rem;text-align:center;padding:20px 0;">
+            Waiting for activity...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Materials chart -->
+    <div class="tv-panel" id="panel-materials">
+      <div class="tv-panel-header">&#x1F9F1; Stock by Material</div>
+      <div class="tv-panel-body">
+        <div id="mat-list" class="mat-list">
+          <div style="color:var(--text-dim);font-size:0.8rem;text-align:center;padding:20px 0;">
+            Loading...
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── Bottom ticker ──────────────────────────────────────────────────── -->
+  <footer id="tv-ticker">
+    <div class="ticker-label">ALERTS</div>
+    <div class="ticker-track">
+      <div class="ticker-inner" id="ticker-inner">
+        <span class="ticker-item info">&#x1F4FA; Loading live data...</span>
+      </div>
+    </div>
+  </footer>
+
+</div>
+
+<!-- Exit hint -->
+<div id="exit-hint">ESC or F to exit</div>
+
+<!-- Connection status -->
+<div id="conn-status" class="ok">LIVE</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── Clock ────────────────────────────────────────────────────────────── */
+  function updateClock() {
+    var now = new Date();
+    var h = String(now.getHours()).padStart(2, '0');
+    var m = String(now.getMinutes()).padStart(2, '0');
+    var s = String(now.getSeconds()).padStart(2, '0');
+    document.getElementById('tv-clock').textContent = h + ':' + m + ':' + s;
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  /* ── Animated number setter ────────────────────────────────────────────── */
+  function setNum(id, val) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var prev = el.textContent;
+    var display = (val === null || val === undefined) ? '—' : String(val);
+    if (prev !== display) {
+      el.textContent = display;
+      el.classList.remove('num-changed');
+      void el.offsetWidth; // reflow
+      el.classList.add('num-changed');
+    }
+  }
+
+  /* ── Gauge updater ─────────────────────────────────────────────────────── */
+  function updateGauge(pct) {
+    var fill = document.getElementById('gauge-fill');
+    var pctEl = document.getElementById('gauge-pct');
+    var gradeEl = document.getElementById('gauge-grade');
+    if (!fill) return;
+
+    // Semicircle: 0% = -90deg rotation, 100% = 90deg rotation
+    // The gauge is a half-circle (bottom half hidden by overflow:hidden)
+    // border-top + border-right form the visible arc
+    // rotation maps 0-100 pct to -90 to 90 degrees
+    var deg = -90 + (pct / 100 * 180);
+    fill.style.transform = 'rotate(' + deg + 'deg)';
+
+    var color, grade, shadow;
+    if (pct >= 90) {
+      color = '#00ffe0'; grade = 'GRADE A — EXCELLENT';
+      shadow = '0 0 14px rgba(0,255,224,0.7)';
+    } else if (pct >= 80) {
+      color = '#00ff88'; grade = 'GRADE B — GOOD';
+      shadow = '0 0 14px rgba(0,255,136,0.7)';
+    } else if (pct >= 60) {
+      color = '#ffb300'; grade = 'GRADE C — FAIR';
+      shadow = '0 0 14px rgba(255,179,0,0.7)';
+    } else {
+      color = '#ff3860'; grade = 'GRADE D — CRITICAL';
+      shadow = '0 0 14px rgba(255,56,96,0.7)';
+    }
+
+    fill.style.borderTopColor = color;
+    fill.style.borderRightColor = color;
+    pctEl.textContent = pct + '%';
+    pctEl.style.color = color;
+    pctEl.style.textShadow = shadow;
+    gradeEl.textContent = grade;
+  }
+
+  /* ── Activity feed renderer ────────────────────────────────────────────── */
+  var lastActivityTs = null;
+
+  function renderActivity(items) {
+    if (!items || items.length === 0) return;
+    var list = document.getElementById('activity-list');
+    var html = '';
+    items.forEach(function (item, idx) {
+      var typeClass = 'type-' + item.type;
+      var msg = '';
+      if (item.delta > 0) {
+        msg = '+' + item.delta + ' ' + item.material + ' received &rarr; ' + item.drawer;
+      } else if (item.type === 'job_pull') {
+        msg = item.material + ' pulled from ' + item.drawer;
+      } else if (item.type === 'waste') {
+        msg = Math.abs(item.delta) + ' ' + item.material + ' logged as waste';
+      } else {
+        msg = Math.abs(item.delta) + ' ' + item.material + ' adjusted in ' + item.drawer;
+      }
+      html += '<div class="activity-item ' + typeClass + '" style="animation-delay:' + (idx * 0.06) + 's">' +
+              '<div class="activity-time">' + item.ts + '</div>' +
+              '<div class="activity-icon">' + item.icon + '</div>' +
+              '<div class="activity-text">' + msg + '</div>' +
+              '</div>';
+    });
+    list.innerHTML = html;
+  }
+
+  /* ── Materials chart renderer ──────────────────────────────────────────── */
+  function renderMaterials(materials) {
+    if (!materials || materials.length === 0) return;
+    var list = document.getElementById('mat-list');
+    var top = materials.slice(0, 6);
+    var maxVal = top[0] ? top[0].total : 1;
+    var html = '';
+    top.forEach(function (item, idx) {
+      var pct = Math.max(4, Math.round((item.total / maxVal) * 100));
+      var displayTotal = item.total >= 1000
+        ? (item.total / 1000).toFixed(1) + 'k'
+        : String(item.total);
+      html += '<div class="mat-row">' +
+              '<div class="mat-name">' + escHtml(item.material) + '</div>' +
+              '<div class="mat-bar-wrap">' +
+              '<div class="mat-bar mat-bar-' + (idx % 5) + '" style="width:' + pct + '%"></div>' +
+              '</div>' +
+              '<div class="mat-total">' + displayTotal + '</div>' +
+              '</div>';
+    });
+    list.innerHTML = html;
+  }
+
+  /* ── Leaderboard renderer ─────────────────────────────────────────────── */
+  var RANK_MEDALS = ['1', '2', '3', '4', '5'];
+
+  function renderLeaderboard(data) {
+    var list = document.getElementById('lb-list');
+    if (!data || data.length === 0) {
+      list.innerHTML = '<div class="lb-empty">No technician data yet</div>';
+      return;
+    }
+    var html = '';
+    data.forEach(function (tech, idx) {
+      var rankClass = 'rank-' + (idx + 1);
+      html += '<div class="lb-row">' +
+              '<div class="lb-rank ' + rankClass + '">' + RANK_MEDALS[idx] + '</div>' +
+              '<div class="lb-avatar">' + (tech.emoji || '&#x1F9D1;&#x200D;&#x1F52C;') + '</div>' +
+              '<div class="lb-info">' +
+              '<div class="lb-name">' + escHtml(tech.name) + '</div>' +
+              '<div class="lb-level">Level ' + tech.level + '</div>' +
+              '</div>' +
+              '<div style="text-align:right">' +
+              '<div class="lb-xp">' + formatNum(tech.xp) + '</div>' +
+              '<div class="lb-xp-label">XP</div>' +
+              '</div>' +
+              '</div>';
+    });
+    list.innerHTML = html;
+  }
+
+  /* ── Ticker builder ───────────────────────────────────────────────────── */
+  function buildTicker(stats, tickerItems, leaderboard) {
+    var items = [];
+
+    if (tickerItems && tickerItems.length > 0) {
+      tickerItems.forEach(function (item) {
+        var cls = item.urgency === 'critical' ? 'critical' : 'warn';
+        var icon = item.quantity === 0 ? '&#x1F534;' : '&#x26A0;&#xFE0F;';
+        items.push({ cls: cls, text: icon + ' ' + (item.urgency === 'critical' ? 'OUT OF STOCK' : 'LOW STOCK') + ': ' + item.material + ' ' + item.drawer + ' (' + item.quantity + ' left)' });
+      });
+    } else {
+      items.push({ cls: 'info', text: '&#x2705; All stock levels healthy' });
+    }
+
+    if (stats.active_jobs > 0) {
+      items.push({ cls: 'info', text: '&#x1F4CB; ' + stats.active_jobs + ' active job' + (stats.active_jobs !== 1 ? 's' : '') + ' in pipeline' });
+    }
+    if (stats.rush_jobs > 0) {
+      items.push({ cls: 'critical', text: '&#x1F6A8; ' + stats.rush_jobs + ' RUSH job' + (stats.rush_jobs !== 1 ? 's' : '') + ' require attention' });
+    }
+    if (leaderboard && leaderboard.length > 0) {
+      items.push({ cls: 'info', text: '&#x1F3C6; Top tech: ' + leaderboard[0].name + ' (' + formatNum(leaderboard[0].xp) + ' XP)' });
+    }
+    if (stats.units_received_today > 0) {
+      items.push({ cls: 'info', text: '&#x1F4E6; ' + stats.units_received_today + ' units received today' });
+    }
+    if (stats.jobs_completed_today > 0) {
+      items.push({ cls: 'info', text: '&#x2705; ' + stats.jobs_completed_today + ' job' + (stats.jobs_completed_today !== 1 ? 's' : '') + ' completed today' });
+    }
+
+    // Duplicate for seamless loop
+    var inner = document.getElementById('ticker-inner');
+    var html = '';
+    function buildSet() {
+      return items.map(function (item) {
+        return '<span class="ticker-item ' + item.cls + '">' + item.text + '</span><span class="ticker-sep"></span>';
+      }).join('');
+    }
+    html = buildSet() + buildSet();
+    inner.innerHTML = html;
+
+    // Reset animation so it recalculates
+    inner.style.animation = 'none';
+    void inner.offsetWidth;
+    var dur = Math.max(20, items.length * 10);
+    inner.style.animation = 'ticker-scroll ' + dur + 's linear infinite';
+  }
+
+  /* ── Helpers ──────────────────────────────────────────────────────────── */
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+  function formatNum(n) {
+    if (n === null || n === undefined) return '—';
+    return Number(n).toLocaleString();
+  }
+
+  /* ── Main data fetch & render ─────────────────────────────────────────── */
+  function applyData(data) {
+    var s = data.stats;
+
+    // Header date
+    document.getElementById('tv-date').textContent = data.date || '';
+
+    // Stats bar
+    setNum('stat-received',  s.units_received_today);
+    setNum('stat-used',      s.units_used_today);
+    setNum('stat-jobs-done', s.jobs_completed_today);
+    setNum('stat-waste',     s.units_wasted_today);
+
+    // Health gauge
+    updateGauge(s.health_pct);
+    setNum('meta-low-stock',   s.low_stock_count);
+    setNum('meta-out-of-stock', s.out_of_stock);
+    document.getElementById('meta-total-units').textContent = formatNum(s.total_units);
+
+    // Jobs
+    setNum('jobs-active',    s.active_jobs);
+    setNum('jobs-completed', s.jobs_completed_today);
+    var rushBadge = document.getElementById('rush-badge');
+    var rushCount = document.getElementById('rush-count');
+    if (s.rush_jobs > 0) {
+      rushBadge.classList.add('visible');
+      rushCount.textContent = s.rush_jobs;
+    } else {
+      rushBadge.classList.remove('visible');
+    }
+
+    // Inventory panel
+    document.getElementById('inv-total').textContent = formatNum(s.total_units);
+    setNum('inv-low-stock', s.low_stock_count);
+    setNum('inv-out-stock', s.out_of_stock);
+
+    // Leaderboard
+    renderLeaderboard(data.leaderboard);
+
+    // Activity feed
+    renderActivity(data.activity);
+
+    // Materials chart
+    renderMaterials(data.materials);
+
+    // Ticker
+    buildTicker(s, data.ticker_items, data.leaderboard);
+  }
+
+  function fetchStats() {
+    fetch('/api/tv/stats')
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        applyData(data);
+        setConnStatus(true);
+      })
+      .catch(function (err) {
+        console.error('TV stats fetch error:', err);
+        setConnStatus(false);
+      });
+  }
+
+  function setConnStatus(ok) {
+    var el = document.getElementById('conn-status');
+    if (ok) {
+      el.className = 'ok';
+      el.textContent = 'LIVE';
+    } else {
+      el.className = 'err';
+      el.textContent = 'OFFLINE';
+    }
+  }
+
+  // Initial load
+  fetchStats();
+
+  // Poll every 10 seconds
+  setInterval(fetchStats, 10000);
+
+  /* ── Socket.io live updates ────────────────────────────────────────────── */
+  try {
+    var socket = io({ transports: ['websocket', 'polling'] });
+
+    socket.on('connect', function () {
+      setConnStatus(true);
+    });
+
+    socket.on('disconnect', function () {
+      setConnStatus(false);
+    });
+
+    socket.on('live_event', function (evt) {
+      // On any live event, re-fetch stats immediately
+      fetchStats();
+    });
+
+    socket.on('stats_update', function (data) {
+      // Lightweight stats update — trigger a full fetch for TV accuracy
+      fetchStats();
+    });
+  } catch (e) {
+    // Socket.io not available, polling only
+    console.warn('Socket.io unavailable, using polling only');
+  }
+
+  /* ── Keyboard exit ─────────────────────────────────────────────────────── */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' || e.key === 'f' || e.key === 'F') {
+      window.close();
+      // If window.close() is blocked, navigate to main app
+      setTimeout(function () {
+        window.location.href = '/';
+      }, 150);
+    }
+  });
+
+})();
+</script>
+</body>
+</html>

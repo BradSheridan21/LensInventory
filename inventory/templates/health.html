@@ -1,0 +1,474 @@
+{% extends "base.html" %}
+{% block title %}Inventory Health — Lens Inventory{% endblock %}
+
+{% block content %}
+
+{# ── Grade colour helpers ─────────────────────────────────────────────────── #}
+{% set GRADE_BG   = {'A':'#198754','B':'#0dcaf0','C':'#ffc107','D':'#fd7e14','F':'#dc3545'} %}
+{% set GRADE_TEXT = {'A':'#fff',   'B':'#000',   'C':'#000',   'D':'#fff',   'F':'#fff'  } %}
+
+{# ── Gauge colour (overall score) ────────────────────────────────────────── #}
+{% if overall_score >= 85 %}
+  {% set gauge_color = '#198754' %}
+{% elif overall_score >= 50 %}
+  {% set gauge_color = '#ffc107' %}
+{% else %}
+  {% set gauge_color = '#dc3545' %}
+{% endif %}
+
+<!-- Page header -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-heart-pulse me-2 text-danger"></i>Inventory Health Dashboard</h2>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('health_dashboard') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+    </a>
+    <a href="{{ url_for('low_stock') }}" class="btn btn-outline-warning btn-sm">
+      <i class="bi bi-exclamation-triangle me-1"></i>Low Stock
+    </a>
+  </div>
+</div>
+
+<!-- ── Hero Section ───────────────────────────────────────────────────────── -->
+<div class="row g-4 mb-4">
+
+  <!-- Gauge card -->
+  <div class="col-lg-3 col-md-5">
+    <div class="card shadow-sm h-100">
+      <div class="card-body d-flex flex-column align-items-center justify-content-center py-4">
+        <div class="mb-3" style="position:relative;width:160px;height:160px;">
+          <svg viewBox="0 0 36 36" width="160" height="160" style="transform:rotate(-90deg)">
+            <!-- Background ring -->
+            <circle cx="18" cy="18" r="15.9155"
+                    fill="none"
+                    stroke="var(--border)"
+                    stroke-width="3.2" />
+            <!-- Score arc -->
+            <circle cx="18" cy="18" r="15.9155"
+                    fill="none"
+                    stroke="{{ gauge_color }}"
+                    stroke-width="3.2"
+                    stroke-linecap="round"
+                    stroke-dasharray="{{ overall_score }}, 100"
+                    style="transition: stroke-dasharray 1s ease;" />
+          </svg>
+          <!-- Centre text -->
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;
+                      align-items:center;justify-content:center;text-align:center;">
+            <span class="fw-bold" style="font-size:2.2rem;line-height:1;color:{{ gauge_color }};">
+              {{ overall_score }}
+            </span>
+            <span class="text-muted" style="font-size:0.7rem;">/ 100</span>
+          </div>
+        </div>
+        <div class="text-center">
+          <div class="fw-bold fs-5">Lab Health</div>
+          <div class="text-muted small mt-1">{{ subtitle }}</div>
+        </div>
+        <div class="mt-3">
+          <span class="badge fs-5 px-3 py-2"
+                style="background:{{ gauge_color }};color:{% if overall_score >= 50 and overall_score < 85 %}#000{% else %}#fff{% endif %};">
+            Grade {{ overall_grade }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grade distribution cards -->
+  <div class="col-lg-9 col-md-7">
+    <div class="row g-3 h-100 align-content-center">
+      {% for letter, bg, tc, label in [
+          ('A', '#198754', '#fff', 'Excellent'),
+          ('B', '#0dcaf0', '#000', 'Good'),
+          ('C', '#ffc107', '#000', 'Fair'),
+          ('D', '#fd7e14', '#fff', 'Poor'),
+          ('F', '#dc3545', '#fff', 'Critical'),
+      ] %}
+      <div class="col">
+        <a href="{{ url_for('health_dashboard') }}{% if grade_filter == letter %}{% else %}?grade={{ letter }}{% endif %}"
+           class="text-decoration-none">
+          <div class="card shadow-sm grade-filter-card {{ 'grade-card-active' if grade_filter == letter else '' }}"
+               style="border-top: 4px solid {{ bg }}; cursor:pointer;">
+            <div class="card-body text-center py-3 px-2">
+              <div class="fw-bold fs-3" style="color:{{ bg }};">{{ grade_counts[letter] }}</div>
+              <div class="fw-bold" style="font-size:1.5rem;color:{{ bg }};">{{ letter }}</div>
+              <div class="text-muted" style="font-size:0.72rem;">{{ label }}</div>
+            </div>
+          </div>
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    <!-- Active filter strip -->
+    {% if grade_filter %}
+    <div class="mt-3 d-flex align-items-center gap-2">
+      <span class="badge text-bg-secondary">
+        <i class="bi bi-funnel-fill me-1"></i>Showing Grade {{ grade_filter }} only
+      </span>
+      <a href="{{ url_for('health_dashboard') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-x me-1"></i>Clear filter
+      </a>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<!-- ── Main content: table + recommendations sidebar ─────────────────────── -->
+<div class="row g-4">
+
+  <!-- Health Score Table -->
+  <div class="col-xl-8">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold">
+          <i class="bi bi-table me-2 text-primary"></i>
+          SKU Health Scores
+          <span class="badge text-bg-secondary ms-2">{{ scored|length }}</span>
+        </span>
+        <span class="text-muted small">Sorted: worst first</span>
+      </div>
+      <div class="table-responsive">
+        {% if scored %}
+        <table class="table table-hover align-middle mb-0 health-table">
+          <thead class="table-dark">
+            <tr>
+              <th style="width:56px;">Score</th>
+              <th>Drawer</th>
+              <th>Material</th>
+              <th>Power Range</th>
+              <th>Stock</th>
+              <th>Days Left</th>
+              <th>Status</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in scored %}
+            {% set lens = item.lens %}
+            <tr class="health-row">
+              <!-- Score badge -->
+              <td class="text-center">
+                <div class="health-score-circle"
+                     style="background:{{ GRADE_BG[item.grade] }};color:{{ GRADE_TEXT[item.grade] }};"
+                     title="Score {{ item.score }}/100 — Grade {{ item.grade }}">
+                  {{ item.grade }}
+                </div>
+                <div class="text-muted" style="font-size:0.65rem;margin-top:2px;">{{ item.score }}</div>
+              </td>
+              <!-- Drawer -->
+              <td>
+                <a href="{{ url_for('lens_history', lens_id=lens.id) }}"
+                   class="drawer-badge text-decoration-none">{{ lens.drawer_location }}</a>
+              </td>
+              <!-- Material -->
+              <td>
+                {% if lens.material == 'CR-39' %}
+                  <span class="badge bg-primary">{{ lens.material }}</span>
+                {% elif lens.material == 'Polycarbonate' %}
+                  <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+                {% elif lens.material == 'Trivex' %}
+                  <span class="badge bg-success">{{ lens.material }}</span>
+                {% elif 'Hi-Index' in lens.material %}
+                  <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+                {% else %}
+                  <span class="badge bg-secondary">{{ lens.material }}</span>
+                {% endif %}
+              </td>
+              <!-- Power Range -->
+              <td class="font-monospace small">{{ lens.power_range_display }}</td>
+              <!-- Stock with progress bar -->
+              <td style="min-width:110px;">
+                <div class="d-flex align-items-center gap-1 mb-1">
+                  <span class="fw-bold {% if lens.quantity == 0 %}text-danger{% elif lens.is_low_stock %}text-warning{% endif %}">
+                    {{ lens.quantity }}
+                  </span>
+                  <span class="text-muted small">/ {{ lens.reorder_point }} rp</span>
+                </div>
+                {% set bar_pct = [[(lens.quantity / [lens.reorder_point * 2, 1]|max * 100)|int, 0]|max, 100]|min %}
+                {% if lens.quantity == 0 %}
+                  {% set bar_cls = 'bg-danger' %}
+                {% elif lens.is_low_stock %}
+                  {% set bar_cls = 'bg-warning' %}
+                {% else %}
+                  {% set bar_cls = 'bg-success' %}
+                {% endif %}
+                <div class="progress" style="height:5px;">
+                  <div class="progress-bar {{ bar_cls }}" style="width:{{ bar_pct }}%"></div>
+                </div>
+              </td>
+              <!-- Days remaining -->
+              <td class="text-center">
+                {% if lens.quantity == 0 %}
+                  <span class="badge text-bg-danger">Out</span>
+                {% elif item.days is none %}
+                  <span class="text-muted small">Unknown</span>
+                {% elif item.days <= 3 %}
+                  <span class="badge text-bg-danger">{{ item.days }}d</span>
+                {% elif item.days <= 7 %}
+                  <span class="badge text-bg-warning text-dark">{{ item.days }}d</span>
+                {% elif item.days <= 14 %}
+                  <span class="badge text-bg-warning text-dark">{{ item.days }}d</span>
+                {% elif item.days <= 30 %}
+                  <span class="badge text-bg-info text-dark">{{ item.days }}d</span>
+                {% else %}
+                  <span class="badge text-bg-success">{{ item.days }}d</span>
+                {% endif %}
+              </td>
+              <!-- Status chips -->
+              <td>
+                <div class="d-flex flex-wrap gap-1">
+                  {% for chip_label, chip_variant in item.chips %}
+                    <span class="badge text-bg-{{ chip_variant }}" style="font-size:0.6rem;letter-spacing:.03em;">
+                      {{ chip_label }}
+                    </span>
+                  {% endfor %}
+                </div>
+              </td>
+              <!-- Quick action -->
+              <td class="text-end">
+                <button type="button"
+                        class="btn btn-outline-success btn-sm px-2 py-1"
+                        data-bs-toggle="modal"
+                        data-bs-target="#healthReceiveModal{{ lens.id }}"
+                        title="Receive stock">
+                  <i class="bi bi-box-arrow-in-down"></i>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="text-center text-muted py-5">
+          <i class="bi bi-funnel fs-2 d-block mb-2"></i>
+          No SKUs match the selected grade filter.
+          <a href="{{ url_for('health_dashboard') }}" class="ms-1">Clear filter</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar: Recommendations + Distribution chart -->
+  <div class="col-xl-4">
+
+    <!-- Recommendations -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header py-2">
+        <span class="fw-semibold">
+          <i class="bi bi-lightbulb me-2 text-warning"></i>Smart Recommendations
+        </span>
+      </div>
+      <div class="card-body p-0">
+        {% if recommendations %}
+          <ul class="list-group list-group-flush">
+            {% for rec in recommendations %}
+            <li class="list-group-item d-flex align-items-start gap-3 py-3">
+              <i class="bi bi-{{ rec.icon }} text-{{ rec.color }} mt-1 flex-shrink-0" style="font-size:1.1rem;"></i>
+              <span class="small">{{ rec.text }}</span>
+            </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="text-center text-muted py-4 small">
+            <i class="bi bi-check-circle-fill text-success d-block fs-3 mb-2"></i>
+            All systems healthy — no recommendations.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Score distribution chart -->
+    <div class="card shadow-sm">
+      <div class="card-header py-2">
+        <span class="fw-semibold">
+          <i class="bi bi-bar-chart me-2 text-info"></i>Score Distribution
+        </span>
+      </div>
+      <div class="card-body">
+        <canvas id="healthDistChart" height="160"></canvas>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Receive stock modals (one per scored lens) ─────────────────────────── -->
+{% for item in scored %}
+{% set lens = item.lens %}
+<div class="modal fade" id="healthReceiveModal{{ lens.id }}" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="bi bi-box-arrow-in-down me-2"></i>Receive Stock</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('receive_stock', lens_id=lens.id) }}">
+        <div class="modal-body">
+          <p class="mb-3">
+            Adding stock to <strong>{{ lens.material }}</strong> BC {{ "%.2f"|format(lens.base_curve) }}
+            &mdash; drawer <strong>{{ lens.drawer_location }}</strong>
+            (currently <strong>{{ lens.quantity }}</strong> in stock).
+          </p>
+          <div class="mb-3">
+            <label for="hReceiveQty{{ lens.id }}" class="form-label fw-semibold">Quantity to Add</label>
+            <input type="number" name="quantity" id="hReceiveQty{{ lens.id }}"
+                   class="form-control" value="1" min="1" max="9999" required />
+          </div>
+          <div class="mb-1">
+            <label for="hReceiveNote{{ lens.id }}" class="form-label fw-semibold">
+              Note <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <input type="text" name="note" id="hReceiveNote{{ lens.id }}"
+                   class="form-control" maxlength="200"
+                   placeholder="e.g. Received from supplier" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-check-lg me-1"></i>Receive Stock
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+{% endblock %}
+
+{% block scripts %}
+<style>
+  /* ── Grade filter cards ──────────────────────────────────────────────────── */
+  .grade-filter-card {
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .grade-filter-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.12) !important;
+  }
+  .grade-card-active {
+    box-shadow: 0 0 0 3px rgba(13,110,253,0.35) !important;
+  }
+
+  /* ── Score circle in table ───────────────────────────────────────────────── */
+  .health-score-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin: 0 auto;
+  }
+
+  /* ── Health table rows ───────────────────────────────────────────────────── */
+  .health-table tbody tr:hover { cursor: default; }
+
+  /* ── Gauge SVG dark mode ─────────────────────────────────────────────────── */
+  [data-theme="dark"] .gauge-track { stroke: #30363d; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ── Score Distribution Bar Chart ────────────────────────────────────────
+  const bandLabels = {{ band_labels | tojson }};
+  const bandData   = {{ band_data   | tojson }};
+
+  const bandColors = [
+    'rgba(220, 53,  69, 0.8)',   // 0-20   red
+    'rgba(253,126,  20, 0.8)',   // 21-40  orange
+    'rgba(255,193,   7, 0.8)',   // 41-60  yellow
+    'rgba( 13,202, 240, 0.8)',   // 61-80  info
+    'rgba( 25,135,  84, 0.8)',   // 81-100 green
+  ];
+
+  function isDark() {
+    return document.documentElement.getAttribute('data-theme') === 'dark';
+  }
+
+  function chartColors() {
+    return {
+      grid:  isDark() ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+      label: isDark() ? '#8b949e' : '#6c757d',
+    };
+  }
+
+  const ctx = document.getElementById('healthDistChart');
+  if (!ctx) return;
+
+  let distChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: bandLabels,
+      datasets: [{
+        label: 'SKUs',
+        data: bandData,
+        backgroundColor: bandColors,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) { return ` ${ctx.raw} SKU${ctx.raw !== 1 ? 's' : ''}`; }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: chartColors().label, font: { size: 11 } },
+          grid:  { color: chartColors().grid },
+        },
+        y: {
+          beginAtZero: true,
+          ticks: {
+            color: chartColors().label,
+            stepSize: 1,
+            precision: 0,
+          },
+          grid: { color: chartColors().grid },
+        }
+      }
+    }
+  });
+
+  // Update chart on theme change
+  document.addEventListener('themechange', function () {
+    const c = chartColors();
+    distChart.options.scales.x.ticks.color = c.label;
+    distChart.options.scales.x.grid.color  = c.grid;
+    distChart.options.scales.y.ticks.color = c.label;
+    distChart.options.scales.y.grid.color  = c.grid;
+    distChart.update();
+  });
+
+  // ── Animate gauge on load ────────────────────────────────────────────────
+  // The SVG stroke-dasharray transition is CSS-driven; trigger a re-paint
+  // by briefly setting to 0 then restoring.
+  const arc = document.querySelector('circle[stroke-dasharray]');
+  if (arc) {
+    const target = arc.getAttribute('stroke-dasharray');
+    arc.setAttribute('stroke-dasharray', '0, 100');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        arc.setAttribute('stroke-dasharray', target);
+      });
+    });
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mission Control — Lens Lab</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <style>
+    /* ── Reset & base ──────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #080c10;
+      --bg2:      #0d1219;
+      --bg3:      #111820;
+      --border:   #1e2d3d;
+      --text:     #c9d6df;
+      --muted:    #4a6070;
+      --accent:   #00e5ff;
+      --green:    #00ffb3;
+      --yellow:   #ffc107;
+      --red:      #ff4757;
+      --blue:     #0d6efd;
+      --orange:   #ff7f50;
+      --purple:   #b48ef7;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+
+    /* ── Scanline overlay ──────────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,229,255,0.012) 2px,
+        rgba(0,229,255,0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* ── Layout ────────────────────────────────────────────────────────────── */
+    .mc-wrapper {
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      height: 100vh;
+      gap: 0;
+    }
+
+    /* ── Header ────────────────────────────────────────────────────────────── */
+    .mc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+    }
+    .mc-title {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .mc-title h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-shadow: 0 0 18px rgba(0,229,255,0.5);
+    }
+    .mc-blink-cursor {
+      display: inline-block;
+      width: 10px;
+      height: 1.2em;
+      background: var(--accent);
+      vertical-align: text-bottom;
+      animation: blink 1s step-end infinite;
+      border-radius: 1px;
+      box-shadow: 0 0 8px var(--accent);
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .mc-header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .mc-conn-status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .mc-conn-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .mc-conn-dot.live {
+      background: var(--green);
+      box-shadow: 0 0 0 0 rgba(0,255,179,0.7);
+      animation: hb-pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes hb-pulse {
+      0%   { box-shadow: 0 0 0 0   rgba(0,255,179,0.7); }
+      70%  { box-shadow: 0 0 0 9px rgba(0,255,179,0); }
+      100% { box-shadow: 0 0 0 0   rgba(0,255,179,0); }
+    }
+    .mc-conn-status.connected { color: var(--green); }
+
+    .mc-clock {
+      font-family: 'Courier New', monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      text-shadow: 0 0 10px rgba(0,229,255,0.4);
+    }
+    .mc-viewers {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .mc-viewers span { color: var(--accent); font-weight: 700; }
+
+    .mc-back-btn {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 12px;
+      transition: all 0.2s;
+      letter-spacing: 0.04em;
+    }
+    .mc-back-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+    /* ── Stat cards ────────────────────────────────────────────────────────── */
+    .mc-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .stat-card {
+      background: var(--bg2);
+      padding: 18px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      position: relative;
+      overflow: hidden;
+    }
+    .stat-card::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 2px;
+    }
+    .stat-card.c-blue::after   { background: var(--blue);   box-shadow: 0 0 8px var(--blue);   }
+    .stat-card.c-green::after  { background: var(--green);  box-shadow: 0 0 8px var(--green);  }
+    .stat-card.c-yellow::after { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+    .stat-card.c-accent::after { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+    .stat-label {
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .stat-value {
+      font-size: 2.4rem;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      transition: color 0.5s ease;
+    }
+    .stat-card.c-blue   .stat-value { color: #5ba7ff; }
+    .stat-card.c-green  .stat-value { color: var(--green); }
+    .stat-card.c-yellow .stat-value { color: var(--yellow); }
+    .stat-card.c-accent .stat-value { color: var(--accent); }
+
+    .stat-sublabel {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .stat-bump {
+      animation: stat-bump 0.5s cubic-bezier(.2,.8,.3,1.2);
+    }
+    @keyframes stat-bump {
+      0%   { transform: scale(1); }
+      40%  { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    /* ── Main body: feed + heartbeat ───────────────────────────────────────── */
+    .mc-body {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* ── Activity Feed ─────────────────────────────────────────────────────── */
+    .mc-feed {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .mc-feed-header {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .mc-feed-title {
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .mc-event-count {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .mc-event-count span { color: var(--accent); font-weight: 700; }
+
+    .mc-feed-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mc-feed-list::-webkit-scrollbar { width: 4px; }
+    .mc-feed-list::-webkit-scrollbar-track { background: transparent; }
+    .mc-feed-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ── Event card ────────────────────────────────────────────────────────── */
+    .ev-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
+      position: relative;
+      animation: evSlideIn 0.35s cubic-bezier(.2,.8,.3,1.1) both;
+    }
+    @keyframes evSlideIn {
+      from { transform: translateX(30px); opacity: 0; }
+      to   { transform: translateX(0);   opacity: 1; }
+    }
+    .ev-card.ev-success { border-left-color: var(--green);  }
+    .ev-card.ev-warning { border-left-color: var(--yellow); }
+    .ev-card.ev-danger  { border-left-color: var(--red);    }
+    .ev-card.ev-info    { border-left-color: var(--blue);   }
+
+    .ev-icon { font-size: 1.25rem; flex-shrink: 0; line-height: 1; margin-top: 1px; }
+    .ev-body { flex: 1; min-width: 0; }
+    .ev-msg  {
+      font-size: 0.83rem;
+      color: var(--text);
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .ev-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 3px;
+    }
+    .ev-time { font-size: 0.68rem; color: var(--muted); font-family: 'Courier New', monospace; }
+    .ev-type-pill {
+      font-size: 0.6rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.06);
+      color: var(--muted);
+    }
+    .ev-card.ev-success .ev-type-pill { background: rgba(0,255,179,0.12); color: var(--green); }
+    .ev-card.ev-warning .ev-type-pill { background: rgba(255,193,7,0.14); color: var(--yellow); }
+    .ev-card.ev-danger  .ev-type-pill { background: rgba(255,71,87,0.14); color: var(--red); }
+    .ev-card.ev-info    .ev-type-pill { background: rgba(13,110,253,0.18); color: #5ba7ff; }
+
+    .ev-drawer-badge {
+      font-size: 0.63rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 1px 7px;
+      border-radius: 4px;
+      background: rgba(0,229,255,0.1);
+      color: var(--accent);
+    }
+
+    /* ── Right panel ───────────────────────────────────────────────────────── */
+    .mc-right {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Heartbeat ─────────────────────────────────────────────────────────── */
+    .mc-heartbeat {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .mc-heartbeat-title {
+      font-size: 0.65rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .mc-waveform {
+      width: 100%;
+      height: 60px;
+    }
+
+    /* ── Quick stats sidebar ────────────────────────────────────────────────── */
+    .mc-quick-stats {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mc-qs-title {
+      font-size: 0.65rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .mc-qs-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      gap: 8px;
+    }
+    .mc-qs-val {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .mc-qs-bar-wrap {
+      flex: 1;
+      height: 4px;
+      background: var(--bg3);
+      border-radius: 2px;
+      overflow: hidden;
+      min-width: 40px;
+    }
+    .mc-qs-bar {
+      height: 100%;
+      border-radius: 2px;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.8s ease;
+    }
+
+    /* ── Footer ────────────────────────────────────────────────────────────── */
+    .mc-footer {
+      padding: 8px 24px;
+      border-top: 1px solid var(--border);
+      background: var(--bg2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .mc-footer-left {
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .mc-footer-right {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .mc-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(0,255,179,0.08);
+      border: 1px solid rgba(0,255,179,0.2);
+      color: var(--green);
+      border-radius: 20px;
+      padding: 2px 10px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+    .mc-status-pill.offline {
+      background: rgba(255,71,87,0.08);
+      border-color: rgba(255,71,87,0.2);
+      color: var(--red);
+    }
+    .mc-status-pill-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* ── Empty feed state ──────────────────────────────────────────────────── */
+    .mc-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      padding: 48px 24px;
+      text-align: center;
+    }
+    .mc-empty-icon { font-size: 2.5rem; opacity: 0.4; }
+
+    /* ── Responsive ────────────────────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      .mc-stats { grid-template-columns: repeat(2, 1fr); }
+      .mc-body  { grid-template-columns: 1fr; }
+      .mc-right { display: none; }
+      html, body { overflow: auto; }
+    }
+    @media (max-width: 600px) {
+      .mc-stats { grid-template-columns: 1fr 1fr; }
+      .stat-value { font-size: 1.8rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="mc-wrapper">
+
+  <!-- ── Header ──────────────────────────────────────────────────────────── -->
+  <header class="mc-header">
+    <div class="mc-title">
+      <h1>MISSION CONTROL<span class="mc-blink-cursor"></span></h1>
+    </div>
+    <div class="mc-header-right">
+      <div class="mc-viewers" title="Connected viewers">
+        <i class="bi bi-eye"></i>
+        <span id="viewerCount">1</span> watching
+      </div>
+      <div class="mc-conn-status" id="connStatus">
+        <div class="mc-conn-dot" id="connDot"></div>
+        <span id="connLabel">CONNECTING</span>
+      </div>
+      <div class="mc-clock" id="mcClock">--:--:--</div>
+      <a href="/" class="mc-back-btn">&#8592; Back to Lab</a>
+    </div>
+  </header>
+
+  <!-- ── Stat Cards ──────────────────────────────────────────────────────── -->
+  <div class="mc-stats">
+    <div class="stat-card c-blue">
+      <div class="stat-label">Total Stock Units</div>
+      <div class="stat-value" id="statUnits">{{ total_units }}</div>
+      <div class="stat-sublabel">lenses in inventory</div>
+    </div>
+    <div class="stat-card c-accent">
+      <div class="stat-label">Jobs Active</div>
+      <div class="stat-value" id="statJobs">{{ jobs_active }}</div>
+      <div class="stat-sublabel">pending / in-progress</div>
+    </div>
+    <div class="stat-card c-yellow">
+      <div class="stat-label">Low Stock Alerts</div>
+      <div class="stat-value" id="statLow">{{ low_stock_count }}</div>
+      <div class="stat-sublabel">SKUs at or below reorder</div>
+    </div>
+    <div class="stat-card c-green">
+      <div class="stat-label">Today's Transactions</div>
+      <div class="stat-value" id="statTxns">{{ today_txns }}</div>
+      <div class="stat-sublabel">stock moves today</div>
+    </div>
+  </div>
+
+  <!-- ── Main body ──────────────────────────────────────────────────────── -->
+  <div class="mc-body">
+
+    <!-- Activity Feed -->
+    <div class="mc-feed">
+      <div class="mc-feed-header">
+        <div class="mc-feed-title">&#x25B6; Live Activity Feed</div>
+        <div class="mc-event-count">
+          <span id="feedCount">0</span> events
+        </div>
+      </div>
+      <div class="mc-feed-list" id="feedList">
+        <div class="mc-empty" id="feedEmpty">
+          <div class="mc-empty-icon">&#x1F4E1;</div>
+          <div>Waiting for lab activity&hellip;</div>
+          <div style="font-size:0.75rem; color:var(--muted);">Actions in the lab will appear here in real time</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Panel -->
+    <div class="mc-right">
+      <!-- Heartbeat -->
+      <div class="mc-heartbeat">
+        <div class="mc-heartbeat-title">&#x2665; Lab Heartbeat</div>
+        <canvas class="mc-waveform" id="waveCanvas"></canvas>
+      </div>
+
+      <!-- Quick stats breakdown -->
+      <div class="mc-quick-stats">
+        <div class="mc-qs-title">Event breakdown (session)</div>
+        <div class="mc-qs-item">
+          <span>Receives</span>
+          <div class="mc-qs-bar-wrap"><div class="mc-qs-bar" id="qsBarReceive" style="background:var(--green)"></div></div>
+          <span class="mc-qs-val" id="qsReceive">0</span>
+        </div>
+        <div class="mc-qs-item">
+          <span>Job Events</span>
+          <div class="mc-qs-bar-wrap"><div class="mc-qs-bar" id="qsBarJob" style="background:var(--accent)"></div></div>
+          <span class="mc-qs-val" id="qsJob">0</span>
+        </div>
+        <div class="mc-qs-item">
+          <span>Waste</span>
+          <div class="mc-qs-bar-wrap"><div class="mc-qs-bar" id="qsBarWaste" style="background:var(--orange)"></div></div>
+          <span class="mc-qs-val" id="qsWaste">0</span>
+        </div>
+        <div class="mc-qs-item">
+          <span>Low Stock</span>
+          <div class="mc-qs-bar-wrap"><div class="mc-qs-bar" id="qsBarLow" style="background:var(--yellow)"></div></div>
+          <span class="mc-qs-val" id="qsLow">0</span>
+        </div>
+        <div class="mc-qs-item">
+          <span>PO Events</span>
+          <div class="mc-qs-bar-wrap"><div class="mc-qs-bar" id="qsBarPO" style="background:var(--purple)"></div></div>
+          <span class="mc-qs-val" id="qsPO">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Footer ──────────────────────────────────────────────────────────── -->
+  <footer class="mc-footer">
+    <div class="mc-footer-left">
+      <div class="mc-status-pill offline" id="footerPill">
+        <div class="mc-status-pill-dot"></div>
+        <span id="footerPillLabel">OFFLINE</span>
+      </div>
+      <span id="lastEventTime">No events yet</span>
+    </div>
+    <div class="mc-footer-right">
+      Lens Inventory &mdash; Mission Control &mdash;
+      <span id="footerDate"></span>
+    </div>
+  </footer>
+
+</div><!-- .mc-wrapper -->
+
+<!-- ── Socket.IO ─────────────────────────────────────────────────────────── -->
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"
+        integrity="sha384-2huIO7PKLMBa9eFVGBrsgUbAKNGkPGq5CJdBgDdMNBXb3QRWT5MRHncqDGMbRDL"
+        crossorigin="anonymous"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ── Helpers ──────────────────────────────────────────────────────────── */
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  /* ── Clock ─────────────────────────────────────────────────────────────── */
+  function updateClock() {
+    var now = new Date();
+    var h = String(now.getHours()).padStart(2,'0');
+    var m = String(now.getMinutes()).padStart(2,'0');
+    var s = String(now.getSeconds()).padStart(2,'0');
+    $('mcClock').textContent = h + ':' + m + ':' + s;
+    $('footerDate').textContent = now.toLocaleDateString('en-US', {
+      weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
+    });
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  /* ── Stat counter animation ─────────────────────────────────────────────── */
+  function animateStat(el, newVal) {
+    var old = parseInt(el.textContent, 10) || 0;
+    var diff = newVal - old;
+    if (diff === 0) return;
+    var steps = 20;
+    var step = 0;
+    var timer = setInterval(function () {
+      step++;
+      el.textContent = Math.round(old + diff * (step / steps));
+      if (step >= steps) {
+        el.textContent = newVal;
+        clearInterval(timer);
+      }
+    }, 18);
+    el.classList.remove('stat-bump');
+    void el.offsetWidth; // reflow
+    el.classList.add('stat-bump');
+    setTimeout(function () { el.classList.remove('stat-bump'); }, 500);
+  }
+
+  /* ── Event type config ──────────────────────────────────────────────────── */
+  var TYPE_CFG = {
+    stock_receive: { icon: '📦', label: 'RECEIVE',   cls: 'ev-success' },
+    stock_adjust:  { icon: '🔧', label: 'ADJUST',    cls: 'ev-info'    },
+    stock_pull:    { icon: '🔩', label: 'PULL',      cls: 'ev-info'    },
+    waste:         { icon: '🗑️', label: 'WASTE',     cls: 'ev-warning' },
+    new_job:       { icon: '📋', label: 'NEW JOB',   cls: 'ev-info'    },
+    job_update:    { icon: '🔄', label: 'JOB',       cls: 'ev-info'    },
+    low_stock:     { icon: '⚠️', label: 'LOW STOCK', cls: 'ev-warning' },
+    po_received:   { icon: '🚚', label: 'PO',        cls: 'ev-success' },
+  };
+
+  /* ── Feed state ─────────────────────────────────────────────────────────── */
+  var feedList   = $('feedList');
+  var feedEmpty  = $('feedEmpty');
+  var feedCount  = 0;
+  var sessionCounts = { receive: 0, job: 0, waste: 0, low: 0, po: 0 };
+
+  function renderEvent(ev, prepend) {
+    var cfg = TYPE_CFG[ev.type] || { icon: '🔵', label: ev.type.toUpperCase(), cls: 'ev-info' };
+    var card = document.createElement('div');
+    card.className = 'ev-card ' + cfg.cls;
+    if (!prepend) card.style.animationDelay = '0s';
+
+    var drawerBadge = '';
+    if (ev.details && ev.details.drawer) {
+      drawerBadge = '<span class="ev-drawer-badge">' + escHtml(ev.details.drawer) + '</span>';
+    }
+
+    card.innerHTML =
+      '<div class="ev-icon">' + cfg.icon + '</div>' +
+      '<div class="ev-body">' +
+        '<div class="ev-msg">' + escHtml(ev.message) + '</div>' +
+        '<div class="ev-meta">' +
+          '<span class="ev-time">' + escHtml(ev.timestamp || '') + '</span>' +
+          '<span class="ev-type-pill">' + cfg.label + '</span>' +
+          drawerBadge +
+        '</div>' +
+      '</div>';
+
+    if (prepend && feedList.firstChild) {
+      feedList.insertBefore(card, feedList.firstChild);
+    } else {
+      feedList.appendChild(card);
+    }
+  }
+
+  function addEvent(ev, prepend) {
+    // Remove empty state
+    if (feedEmpty && feedEmpty.parentNode) {
+      feedEmpty.parentNode.removeChild(feedEmpty);
+    }
+
+    renderEvent(ev, prepend !== false);
+
+    feedCount++;
+    $('feedCount').textContent = feedCount;
+    $('lastEventTime').textContent = 'Last event: ' + (ev.timestamp || 'now');
+
+    // Trim feed to 50 cards to keep DOM lean
+    var cards = feedList.querySelectorAll('.ev-card');
+    if (cards.length > 50) {
+      feedList.removeChild(cards[cards.length - 1]);
+    }
+
+    // Session counters
+    var t = ev.type || '';
+    if (t === 'stock_receive')                       sessionCounts.receive++;
+    else if (t === 'new_job' || t === 'job_update' || t === 'stock_pull') sessionCounts.job++;
+    else if (t === 'waste')                          sessionCounts.waste++;
+    else if (t === 'low_stock')                      sessionCounts.low++;
+    else if (t === 'po_received')                    sessionCounts.po++;
+    updateQuickStats();
+  }
+
+  function updateQuickStats() {
+    var vals = {
+      receive: sessionCounts.receive,
+      job:     sessionCounts.job,
+      waste:   sessionCounts.waste,
+      low:     sessionCounts.low,
+      po:      sessionCounts.po,
+    };
+    var max = Math.max(1, Math.max.apply(null, Object.values(vals)));
+    function set(key) {
+      $(  'qs' + key.charAt(0).toUpperCase() + key.slice(1)).textContent = vals[key];
+      var pct = Math.round(vals[key] / max * 100);
+      $('qsBar' + key.charAt(0).toUpperCase() + key.slice(1)).style.width = pct + '%';
+    }
+    ['receive','job','waste','low','po'].forEach(function (k) {
+      var capitalized = k.charAt(0).toUpperCase() + k.slice(1);
+      $(  'qs' + capitalized).textContent = vals[k];
+      var pct = Math.round(vals[k] / max * 100);
+      $('qsBar' + capitalized).style.width = pct + '%';
+    });
+  }
+
+  /* ── Connection state ──────────────────────────────────────────────────── */
+  function setConnected(yes) {
+    var dot   = $('connDot');
+    var label = $('connLabel');
+    var status = $('connStatus');
+    var pill  = $('footerPill');
+    var pillLabel = $('footerPillLabel');
+
+    if (yes) {
+      dot.classList.add('live');
+      label.textContent = 'LIVE';
+      status.classList.add('connected');
+      pill.classList.remove('offline');
+      pillLabel.textContent = 'LIVE';
+    } else {
+      dot.classList.remove('live');
+      label.textContent = 'OFFLINE';
+      status.classList.remove('connected');
+      pill.classList.add('offline');
+      pillLabel.textContent = 'OFFLINE';
+    }
+  }
+
+  /* ── Heartbeat Waveform ────────────────────────────────────────────────── */
+  (function () {
+    var canvas = $('waveCanvas');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var W, H;
+    var points = [];
+    var MAX_POINTS = 60;
+    var tick = 0;
+    var lastEvent = 0; // timestamp of last event for spike
+
+    function resize() {
+      W = canvas.offsetWidth;
+      H = canvas.offsetHeight;
+      canvas.width  = W;
+      canvas.height = H;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Expose so socket handler can trigger a spike
+    window._waveSpike = function () { lastEvent = tick; };
+
+    function draw() {
+      tick++;
+      // Generate next point: baseline sinusoidal + spike if recent event
+      var base = Math.sin(tick * 0.18) * 8 + Math.cos(tick * 0.07) * 4;
+      var spike = 0;
+      var dt = tick - lastEvent;
+      if (dt < 12) {
+        // ECG-style spike
+        if (dt < 3)       spike = dt * 14;
+        else if (dt < 6)  spike = (6 - dt) * -22;
+        else if (dt < 10) spike = (dt - 6) * 6;
+        else              spike = (10 - dt) * 2;
+      }
+      points.push(H / 2 - base - spike);
+      if (points.length > MAX_POINTS) points.shift();
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(30,45,61,0.6)';
+      ctx.lineWidth = 1;
+      for (var y = H / 4; y < H; y += H / 4) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      if (points.length < 2) { requestAnimationFrame(draw); return; }
+
+      // Glow layers
+      var xStep = W / (MAX_POINTS - 1);
+      [
+        { width: 5, color: 'rgba(0,255,179,0.08)' },
+        { width: 2, color: 'rgba(0,255,179,0.25)' },
+        { width: 1, color: 'rgba(0,255,179,0.9)'  },
+      ].forEach(function (layer) {
+        ctx.beginPath();
+        ctx.strokeStyle = layer.color;
+        ctx.lineWidth   = layer.width;
+        ctx.lineJoin    = 'round';
+        ctx.lineCap     = 'round';
+        for (var i = 0; i < points.length; i++) {
+          var x = i * xStep;
+          var y = Math.max(4, Math.min(H - 4, points[i]));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      });
+
+      requestAnimationFrame(draw);
+    }
+    draw();
+  })();
+
+  /* ── Socket.IO ─────────────────────────────────────────────────────────── */
+  var socket = io({ transports: ['websocket', 'polling'] });
+
+  socket.on('connect', function () {
+    setConnected(true);
+    socket.emit('request_stats');
+  });
+
+  socket.on('disconnect', function () {
+    setConnected(false);
+  });
+
+  socket.on('stats_update', function (data) {
+    animateStat($('statUnits'), data.total_units   || 0);
+    animateStat($('statJobs'),  data.jobs_active   || 0);
+    animateStat($('statLow'),   data.low_stock_count || 0);
+    animateStat($('statTxns'),  data.today_txns    || 0);
+  });
+
+  socket.on('history', function (events) {
+    // Render last 50 events oldest-first (array already newest-first from deque)
+    var arr = events.slice().reverse();
+    arr.forEach(function (ev) { addEvent(ev, false); });
+    // Scroll feed to bottom (newest at bottom when showing history)
+    feedList.scrollTop = feedList.scrollHeight;
+  });
+
+  socket.on('live_event', function (ev) {
+    addEvent(ev, true); // newest at top
+    if (window._waveSpike) window._waveSpike();
+    // Refresh stats after every event
+    socket.emit('request_stats');
+  });
+
+  /* ── Viewer count (simulated via random drift) ──────────────────────────── */
+  // Real viewer count would need a room-join approach; we simulate for atmosphere
+  setInterval(function () {
+    var v = parseInt($('viewerCount').textContent, 10) || 1;
+    var delta = Math.random() < 0.15 ? (Math.random() < 0.5 ? 1 : -1) : 0;
+    $('viewerCount').textContent = Math.max(1, v + delta);
+  }, 8000);
+
+})();
+</script>
+</body>
+</html>

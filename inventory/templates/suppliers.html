@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Suppliers — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-building me-2 text-primary"></i>Suppliers</h2>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('suppliers') }}{% if not active_only %}?active_only=1{% endif %}"
+       class="btn btn-outline-secondary btn-sm">
+      {% if active_only %}
+        <i class="bi bi-eye me-1"></i>Show All
+      {% else %}
+        <i class="bi bi-funnel me-1"></i>Active Only
+      {% endif %}
+    </a>
+    <a href="{{ url_for('supplier_new') }}" class="btn btn-primary">
+      <i class="bi bi-plus-circle me-1"></i>New Supplier
+    </a>
+  </div>
+</div>
+
+{% if suppliers %}
+<div class="row g-3">
+  {% for supplier in suppliers %}
+  <div class="col-md-6 col-xl-4">
+    <div class="card shadow-sm h-100 {% if not supplier.is_active %}opacity-75{% endif %}">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <h5 class="card-title mb-0">
+            <a href="{{ url_for('supplier_detail', supplier_id=supplier.id) }}"
+               class="text-decoration-none">{{ supplier.name }}</a>
+          </h5>
+          <div class="d-flex gap-1">
+            {% if not supplier.is_active %}
+              <span class="badge bg-secondary">Inactive</span>
+            {% else %}
+              <span class="badge bg-success">Active</span>
+            {% endif %}
+            {% if supplier.active_po_count > 0 %}
+              <span class="badge bg-primary">{{ supplier.active_po_count }} Open PO{% if supplier.active_po_count != 1 %}s{% endif %}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if supplier.contact_name %}
+          <div class="text-muted small mb-1">
+            <i class="bi bi-person me-1"></i>{{ supplier.contact_name }}
+          </div>
+        {% endif %}
+        {% if supplier.phone %}
+          <div class="text-muted small mb-1">
+            <i class="bi bi-telephone me-1"></i>{{ supplier.phone }}
+          </div>
+        {% endif %}
+        {% if supplier.email %}
+          <div class="text-muted small mb-1">
+            <i class="bi bi-envelope me-1"></i>
+            <a href="mailto:{{ supplier.email }}" class="text-muted">{{ supplier.email }}</a>
+          </div>
+        {% endif %}
+        {% if supplier.website %}
+          <div class="text-muted small mb-1">
+            <i class="bi bi-globe me-1"></i>
+            <a href="{{ supplier.website }}" target="_blank" rel="noopener" class="text-muted">
+              {{ supplier.website | replace('https://','') | replace('http://','') | truncate(35) }}
+            </a>
+          </div>
+        {% endif %}
+
+        <hr class="my-2">
+        <div class="d-flex justify-content-between text-muted small">
+          <span>
+            <i class="bi bi-boxes me-1"></i>
+            <strong>{{ supplier.lens_blanks | length }}</strong> lens SKU{% if supplier.lens_blanks | length != 1 %}s{% endif %}
+          </span>
+          <span>
+            <i class="bi bi-clock me-1"></i>
+            Avg lead: <strong>{{ supplier.avg_lead_days }}d</strong>
+          </span>
+        </div>
+      </div>
+      <div class="card-footer d-flex gap-2">
+        <a href="{{ url_for('supplier_detail', supplier_id=supplier.id) }}"
+           class="btn btn-outline-primary btn-sm flex-fill">
+          <i class="bi bi-eye me-1"></i>View
+        </a>
+        <a href="{{ url_for('po_new') }}?supplier={{ supplier.id }}"
+           class="btn btn-outline-success btn-sm flex-fill">
+          <i class="bi bi-plus me-1"></i>Create PO
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+  <div class="alert alert-info text-center py-5">
+    <i class="bi bi-building fs-1 d-block mb-2"></i>
+    No suppliers found.
+    <a href="{{ url_for('supplier_new') }}" class="alert-link">Add your first supplier.</a>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+{% block title %}Inventory Autopilot — OptiLab{% endblock %}
+{% block content %}
+<div class="autopilot-page">
+
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+      <h2 class="autopilot-title">🤖 INVENTORY AUTOPILOT</h2>
+      <p class="text-muted mb-0">AI-assisted inventory management. Autopilot monitors, decides, and acts.</p>
+    </div>
+    <div class="autopilot-status-panel card p-3 text-center" style="min-width:200px;">
+      <div id="pilotStatusLabel" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:2px;color:#888;">STATUS</div>
+      <div id="pilotStatusValue" style="font-size:1.5rem;font-weight:900;">STANDBY</div>
+      <div class="mt-2 d-flex gap-2 justify-content-center">
+        <button id="pilotToggleBtn" class="btn btn-sm btn-success" onclick="toggleAutopilot()">ENGAGE</button>
+        <button class="btn btn-sm btn-outline-info" onclick="runAutopilot()">&#9654; RUN SCAN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Capability cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="capability-card card p-3">
+        <div class="cap-icon">📦</div>
+        <div class="cap-title">Auto-Reorder</div>
+        <div class="cap-desc">Creates draft POs when lenses hit zero stock and no PO exists</div>
+        <div class="cap-status" id="capReorder">Ready</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="capability-card card p-3">
+        <div class="cap-icon">⚙️</div>
+        <div class="cap-title">Reorder Point Tuning</div>
+        <div class="cap-desc">Adjusts reorder points based on 30-day usage velocity</div>
+        <div class="cap-status" id="capTuning">Ready</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="capability-card card p-3">
+        <div class="cap-icon">🔍</div>
+        <div class="cap-title">Continuous Monitoring</div>
+        <div class="cap-desc">Runs periodic scans and logs every action taken</div>
+        <div class="cap-status" id="capMonitor">Ready</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD cockpit display -->
+  <div class="card mb-4" id="pilotHUD" style="background:#000814;border:1px solid rgba(0,212,255,0.2);">
+    <div class="card-body text-center" style="position:relative;overflow:hidden;padding:32px;">
+      <div class="hud-scanline"></div>
+      <div id="pilotHUDContent">
+        <div style="font-size:4rem;margin-bottom:8px;" id="pilotIcon">🤖</div>
+        <div style="color:#00d4ff;font-size:1.2rem;font-weight:bold;letter-spacing:3px;" id="pilotHUDStatus">AUTOPILOT STANDBY</div>
+        <div style="color:#888;font-size:0.8rem;margin-top:8px;" id="pilotHUDSub">Engage autopilot to begin autonomous inventory management</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action log -->
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span>📋 Autopilot Action Log</span>
+      <span id="logCount" class="badge bg-secondary">0 actions</span>
+    </div>
+    <div class="card-body" style="max-height:400px;overflow-y:auto;" id="actionLog">
+      <p class="text-muted text-center py-3">No actions logged yet. Engage autopilot and run a scan.</p>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes vitals-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.7; transform: scale(1.08); }
+}
+.autopilot-title {
+  background: linear-gradient(135deg, #00d4ff, #0066ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 900;
+}
+.capability-card {
+  background: rgba(0,0,0,0.3) !important;
+  border: 1px solid rgba(0,212,255,0.15) !important;
+  text-align: center;
+}
+.cap-icon { font-size: 2rem; margin-bottom: 8px; }
+.cap-title { font-weight: bold; color: #00d4ff; font-size: 0.9rem; margin-bottom: 4px; }
+.cap-desc { font-size: 0.75rem; color: #888; }
+.cap-status { margin-top: 8px; font-size: 0.7rem; color: #00ff88; }
+.hud-scanline {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px, transparent 3px,
+    rgba(0,212,255,0.02) 3px, rgba(0,212,255,0.02) 4px
+  );
+  pointer-events: none;
+}
+.action-item {
+  display: flex; gap: 10px; padding: 8px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  align-items: flex-start;
+}
+.action-icon { font-size: 1.2rem; min-width: 28px; text-align: center; }
+.action-text { flex: 1; font-size: 0.82rem; }
+.action-time { font-size: 0.7rem; color: #555; font-family: monospace; }
+.action-po_created .action-text   { color: #00d4ff; }
+.action-reorder_adjusted .action-text { color: #ffaa00; }
+.action-scan .action-text         { color: #00ff88; }
+.action-system .action-text       { color: #888; }
+
+/* Autopilot glow when engaged */
+#pilotHUD.engaged {
+  border-color: rgba(0,255,136,0.4) !important;
+  box-shadow: 0 0 32px rgba(0,255,136,0.12);
+}
+</style>
+
+<script>
+let autopilotEnabled = false;
+let scanInterval = null;
+
+async function loadStatus() {
+  try {
+    const res = await fetch('/api/autopilot/status');
+    const d = await res.json();
+    autopilotEnabled = d.enabled;
+    updateUI();
+    renderLog(d.log, d.log_count);
+  } catch (e) {
+    console.error('Autopilot status fetch failed:', e);
+  }
+}
+
+function updateUI() {
+  const statusEl  = document.getElementById('pilotStatusValue');
+  const btn       = document.getElementById('pilotToggleBtn');
+  const hudStatus = document.getElementById('pilotHUDStatus');
+  const hudSub    = document.getElementById('pilotHUDSub');
+  const icon      = document.getElementById('pilotIcon');
+  const hud       = document.getElementById('pilotHUD');
+
+  if (autopilotEnabled) {
+    statusEl.textContent = 'ENGAGED';
+    statusEl.style.color = '#00ff88';
+    btn.textContent = 'DISENGAGE';
+    btn.className = 'btn btn-sm btn-danger';
+    hudStatus.textContent = 'AUTOPILOT ENGAGED';
+    hudStatus.style.color = '#00ff88';
+    hudSub.textContent = 'Autonomous inventory management is active. Monitoring all systems.';
+    icon.textContent = '🚀';
+    icon.style.animation = 'vitals-pulse 1s ease-in-out infinite';
+    hud.classList.add('engaged');
+
+    document.getElementById('capReorder').textContent  = 'Active';
+    document.getElementById('capTuning').textContent   = 'Active';
+    document.getElementById('capMonitor').textContent  = 'Active';
+  } else {
+    statusEl.textContent = 'STANDBY';
+    statusEl.style.color = '#888';
+    btn.textContent = 'ENGAGE';
+    btn.className = 'btn btn-sm btn-success';
+    hudStatus.textContent = 'AUTOPILOT STANDBY';
+    hudStatus.style.color = '#00d4ff';
+    hudSub.textContent = 'Engage autopilot to begin autonomous inventory management';
+    icon.textContent = '🤖';
+    icon.style.animation = '';
+    hud.classList.remove('engaged');
+
+    document.getElementById('capReorder').textContent  = 'Ready';
+    document.getElementById('capTuning').textContent   = 'Ready';
+    document.getElementById('capMonitor').textContent  = 'Ready';
+  }
+}
+
+async function toggleAutopilot() {
+  try {
+    const res = await fetch('/api/autopilot/toggle', { method: 'POST' });
+    const d = await res.json();
+    autopilotEnabled = d.enabled;
+    updateUI();
+
+    if (autopilotEnabled) {
+      // Run first scan immediately after engagement
+      await runAutopilot();
+      // Schedule periodic scans every 5 minutes
+      if (scanInterval) clearInterval(scanInterval);
+      scanInterval = setInterval(runAutopilot, 5 * 60 * 1000);
+    } else {
+      if (scanInterval) clearInterval(scanInterval);
+      scanInterval = null;
+    }
+
+    if (window.soundSystem) window.soundSystem.play(autopilotEnabled ? 'receive' : 'dismiss');
+  } catch (e) {
+    console.error('Autopilot toggle failed:', e);
+  }
+}
+
+async function runAutopilot() {
+  if (!autopilotEnabled) {
+    alert('Autopilot must be engaged first!');
+    return;
+  }
+
+  const hudSub = document.getElementById('pilotHUDSub');
+  hudSub.textContent = '⟳ Scanning all inventory...';
+
+  try {
+    const res = await fetch('/api/autopilot/run', { method: 'POST' });
+    const d = await res.json();
+    hudSub.textContent = d.message;
+
+    // Refresh log display
+    await loadStatus();
+
+    if (d.actions_taken > 0 && window.soundSystem) {
+      window.soundSystem.play('complete');
+    }
+  } catch (e) {
+    hudSub.textContent = 'Scan error — check console';
+    console.error('Autopilot run failed:', e);
+  }
+}
+
+function renderLog(log, total) {
+  document.getElementById('logCount').textContent = total + ' actions';
+
+  if (!log || log.length === 0) {
+    document.getElementById('actionLog').innerHTML =
+      '<p class="text-muted text-center py-3">No actions logged yet.</p>';
+    return;
+  }
+
+  document.getElementById('actionLog').innerHTML = [...log].reverse().map(entry => `
+    <div class="action-item action-${entry.type}">
+      <div class="action-icon">${entry.icon}</div>
+      <div class="flex-grow-1">
+        <div class="action-text">${entry.action}</div>
+        ${entry.po_id
+          ? `<a href="/purchase-orders/${entry.po_id}" style="font-size:0.75rem;color:#0066ff;">View PO →</a>`
+          : ''}
+      </div>
+      <div class="action-time">${new Date(entry.time).toLocaleTimeString()}</div>
+    </div>
+  `).join('');
+}
+
+document.addEventListener('DOMContentLoaded', loadStatus);
+</script>
+{% endblock %}

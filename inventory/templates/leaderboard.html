@@ -1,0 +1,592 @@
+{% extends "base.html" %}
+{% block title %}Leaderboard — Lens Lab{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Leaderboard page dark-theme overrides ─────────────────────────────── */
+  .lb-page {
+    background: linear-gradient(135deg, #0a0e1a 0%, #0d1b2a 50%, #0a0e1a 100%);
+    min-height: 100vh;
+    border-radius: 12px;
+    padding: 2rem;
+    color: #e6edf3;
+    margin: -1rem;
+  }
+
+  .lb-title {
+    font-size: 2.4rem;
+    font-weight: 900;
+    letter-spacing: -1px;
+    background: linear-gradient(90deg, #ffd700, #ffaa00, #ff6b35);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-align: center;
+    margin-bottom: 0.25rem;
+    text-shadow: none;
+  }
+
+  .lb-subtitle {
+    text-align: center;
+    color: #8b949e;
+    font-size: 0.95rem;
+    margin-bottom: 2.5rem;
+  }
+
+  /* ── Podium ────────────────────────────────────────────────────────────── */
+  .podium-wrap {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-bottom: 3rem;
+    flex-wrap: wrap;
+  }
+
+  .podium-card {
+    border-radius: 16px;
+    padding: 1.5rem 1.25rem 1.25rem;
+    text-align: center;
+    position: relative;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    min-width: 180px;
+    max-width: 220px;
+  }
+
+  .podium-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+  }
+
+  .podium-card.rank-1 {
+    background: linear-gradient(145deg, #1a1400 0%, #2a2000 50%, #1a1400 100%);
+    border: 2px solid #ffd700;
+    box-shadow: 0 0 40px rgba(255, 215, 0, 0.3), 0 8px 32px rgba(0,0,0,0.45);
+    order: 2;
+    padding-top: 2rem;
+    min-width: 220px;
+  }
+
+  .podium-card.rank-2 {
+    background: linear-gradient(145deg, #12141a 0%, #1c2030 50%, #12141a 100%);
+    border: 2px solid #c0c0c0;
+    box-shadow: 0 0 20px rgba(192,192,192,0.2), 0 8px 32px rgba(0,0,0,0.45);
+    order: 1;
+  }
+
+  .podium-card.rank-3 {
+    background: linear-gradient(145deg, #140d05 0%, #221505 50%, #140d05 100%);
+    border: 2px solid #cd7f32;
+    box-shadow: 0 0 20px rgba(205,127,50,0.2), 0 8px 32px rgba(0,0,0,0.45);
+    order: 3;
+  }
+
+  .podium-rank-badge {
+    font-size: 2.5rem;
+    line-height: 1;
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+
+  .podium-card.rank-1 .podium-rank-badge { font-size: 3rem; }
+
+  .podium-avatar {
+    font-size: 3rem;
+    display: block;
+    margin-bottom: 0.5rem;
+    line-height: 1;
+  }
+
+  .podium-card.rank-1 .podium-avatar { font-size: 3.5rem; }
+
+  .podium-name {
+    font-weight: 800;
+    font-size: 1.1rem;
+    margin-bottom: 0.2rem;
+    color: #e6edf3;
+  }
+
+  .podium-card.rank-1 .podium-name { font-size: 1.25rem; color: #ffd700; }
+  .podium-card.rank-2 .podium-name { color: #c0c0c0; }
+  .podium-card.rank-3 .podium-name { color: #cd7f32; }
+
+  .podium-rank-title {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #8b949e;
+    margin-bottom: 0.75rem;
+  }
+
+  .podium-level-badge {
+    display: inline-block;
+    background: rgba(255,255,255,0.1);
+    border-radius: 20px;
+    padding: 3px 12px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
+  }
+
+  .podium-card.rank-1 .podium-level-badge {
+    background: rgba(255,215,0,0.15);
+    color: #ffd700;
+  }
+
+  .podium-card.rank-2 .podium-level-badge { color: #c0c0c0; }
+  .podium-card.rank-3 .podium-level-badge { color: #cd7f32; }
+
+  /* XP bar inside podium card */
+  .podium-xp-bar-wrap {
+    margin: 0.5rem 0;
+  }
+
+  .podium-xp-label {
+    font-size: 0.72rem;
+    color: #8b949e;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 3px;
+  }
+
+  .podium-xp-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.1);
+    overflow: hidden;
+  }
+
+  .podium-xp-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1.2s cubic-bezier(.2,.8,.3,1);
+  }
+
+  .rank-1 .podium-xp-fill { background: linear-gradient(90deg, #ffd700, #ffaa00); box-shadow: 0 0 8px #ffd700; }
+  .rank-2 .podium-xp-fill { background: linear-gradient(90deg, #a0a0b0, #c0c0c0); }
+  .rank-3 .podium-xp-fill { background: linear-gradient(90deg, #b87333, #cd7f32); }
+
+  .podium-ach-pills {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 0.5rem;
+  }
+
+  .ach-pill {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+  }
+
+  .podium-streak {
+    font-size: 0.8rem;
+    color: #ff6b35;
+    margin-top: 0.5rem;
+  }
+
+  /* ── Main leaderboard table ─────────────────────────────────────────────── */
+  .lb-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 3rem;
+  }
+
+  .lb-row {
+    background: rgba(22, 27, 34, 0.7);
+    border: 1px solid rgba(48,54,61,0.8);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    cursor: default;
+  }
+
+  .lb-row:hover {
+    background: rgba(28, 33, 40, 0.95);
+    border-color: rgba(66, 78, 100, 0.9);
+    transform: translateX(4px);
+  }
+
+  .lb-row-rank {
+    font-size: 1.2rem;
+    font-weight: 900;
+    min-width: 2rem;
+    text-align: center;
+    color: #6c757d;
+  }
+
+  .lb-row-avatar {
+    font-size: 1.8rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .lb-row-info { flex: 1; min-width: 0; }
+
+  .lb-row-name {
+    font-weight: 700;
+    font-size: 1rem;
+    color: #e6edf3;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lb-row-meta {
+    font-size: 0.78rem;
+    color: #8b949e;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+  }
+
+  .lb-row-xp-wrap {
+    min-width: 140px;
+    flex-shrink: 0;
+  }
+
+  .lb-row-xp-label {
+    font-size: 0.7rem;
+    color: #8b949e;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 2px;
+  }
+
+  .lb-row-xp-bar {
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.07);
+    overflow: hidden;
+  }
+
+  .lb-row-xp-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #0d6efd, #0099ff);
+    box-shadow: 0 0 6px rgba(13,110,253,0.5);
+    transition: width 1s ease;
+  }
+
+  .lb-level-chip {
+    background: rgba(13,110,253,0.15);
+    border: 1px solid rgba(13,110,253,0.3);
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #4dabf7;
+    flex-shrink: 0;
+  }
+
+  .lb-row-achs {
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    max-width: 120px;
+  }
+
+  .lb-ach-emoji {
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: help;
+  }
+
+  .streak-badge {
+    font-size: 0.75rem;
+    background: rgba(255,107,53,0.15);
+    border: 1px solid rgba(255,107,53,0.3);
+    border-radius: 20px;
+    padding: 1px 8px;
+    color: #ff6b35;
+    flex-shrink: 0;
+  }
+
+  /* ── Hall of Fame ─────────────────────────────────────────────────────────── */
+  .hof-section {
+    margin-top: 3rem;
+    border-top: 1px solid rgba(255,215,0,0.2);
+    padding-top: 2rem;
+  }
+
+  .hof-title {
+    font-size: 1.5rem;
+    font-weight: 900;
+    text-align: center;
+    color: #ffd700;
+    margin-bottom: 1.5rem;
+    text-shadow: 0 0 20px rgba(255,215,0,0.4);
+  }
+
+  .hof-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem;
+  }
+
+  .hof-card {
+    background: linear-gradient(145deg, #1a1400, #2a2000);
+    border: 1px solid rgba(255,215,0,0.3);
+    border-radius: 12px;
+    padding: 1.25rem;
+    text-align: center;
+    box-shadow: 0 0 20px rgba(255,215,0,0.1);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .hof-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 0 30px rgba(255,215,0,0.25);
+  }
+
+  .hof-avatar { font-size: 2.5rem; display: block; margin-bottom: 0.4rem; }
+  .hof-name { font-weight: 800; color: #ffd700; font-size: 0.9rem; }
+  .hof-rank-title { font-size: 0.7rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
+  .hof-level { font-size: 1.5rem; font-weight: 900; color: #ffd700; margin-top: 0.3rem; }
+
+  /* ── No techs empty state ─────────────────────────────────────────────────── */
+  .lb-empty {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: #8b949e;
+  }
+
+  .lb-empty-icon { font-size: 4rem; display: block; margin-bottom: 1rem; opacity: 0.5; }
+
+  /* ── Refresh indicator ───────────────────────────────────────────────────── */
+  .lb-refresh-info {
+    text-align: center;
+    font-size: 0.75rem;
+    color: #8b949e;
+    margin-bottom: 1.5rem;
+  }
+
+  #refreshDot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #20c997;
+    margin-right: 5px;
+    animation: blink 2s ease-in-out infinite;
+    vertical-align: middle;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  /* ── Responsive ──────────────────────────────────────────────────────────── */
+  @media (max-width: 768px) {
+    .lb-row-xp-wrap { display: none; }
+    .lb-row-achs { display: none; }
+    .podium-wrap { gap: 0.75rem; }
+    .podium-card { min-width: 140px; }
+  }
+</style>
+
+<div class="lb-page">
+
+  <div class="lb-refresh-info">
+    <span id="refreshDot"></span>
+    Auto-refreshes every 30 seconds &nbsp;|&nbsp;
+    <button class="btn btn-link btn-sm p-0 text-muted" style="font-size:0.75rem; text-decoration:none;" onclick="refreshLeaderboard()">
+      Refresh now
+    </button>
+  </div>
+
+  <h1 class="lb-title">&#x1F3C6; Lab Leaderboard</h1>
+  <div class="lb-subtitle">Earn XP, level up, unlock achievements. Who's the Lab Legend?</div>
+
+  <div id="lbContent">
+    <!-- Rendered server-side first, then refreshed via AJAX -->
+    {% if techs %}
+
+      <!-- ── PODIUM (top 3) ───────────────────────────────────────────────── -->
+      {% if techs|length >= 1 %}
+      <div class="podium-wrap">
+        {% for tech in techs[:3] %}
+        {% set rank = loop.index %}
+        <div class="podium-card rank-{{ rank }}">
+          <span class="podium-rank-badge">
+            {% if rank == 1 %}&#x1F947;{% elif rank == 2 %}&#x1F948;{% else %}&#x1F949;{% endif %}
+          </span>
+          <span class="podium-avatar">{{ tech.avatar_emoji or '🧑‍🔬' }}</span>
+          <div class="podium-name">{{ tech.display_name or tech.name }}</div>
+          <div class="podium-rank-title">{{ tech.rank_title }}</div>
+          <div class="podium-level-badge">Lv.{{ tech.level }}</div>
+          <div class="podium-xp-bar-wrap">
+            <div class="podium-xp-label">
+              <span>{{ tech.xp }} XP</span>
+              <span>Next: {{ tech.xp_for_next_level }}</span>
+            </div>
+            <div class="podium-xp-bar">
+              <div class="podium-xp-fill" style="width: {{ tech.xp_progress_pct }}%;"></div>
+            </div>
+          </div>
+          {% if tech.streak_days and tech.streak_days > 1 %}
+          <div class="podium-streak">&#x1F525; {{ tech.streak_days }}-day streak</div>
+          {% endif %}
+          {% if tech.achievements %}
+          <div class="podium-ach-pills">
+            {% for ach in tech.achievements[:4] %}
+            <span class="ach-pill" title="{{ ach.achievement_name }}: {{ ach.achievement_desc }}">
+              {{ ach.achievement_emoji }} {{ ach.achievement_name }}
+            </span>
+            {% endfor %}
+            {% if tech.achievements|length > 4 %}
+            <span class="ach-pill">+{{ tech.achievements|length - 4 }} more</span>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- ── REST OF LEADERBOARD ─────────────────────────────────────────── -->
+      {% if techs|length > 3 %}
+      <div class="lb-list" id="lbList">
+        {% for tech in techs[3:] %}
+        {% set rank = loop.index + 3 %}
+        <div class="lb-row">
+          <div class="lb-row-rank">{{ rank }}</div>
+          <div class="lb-row-avatar">{{ tech.avatar_emoji or '🧑‍🔬' }}</div>
+          <div class="lb-row-info">
+            <div class="lb-row-name">
+              {{ tech.display_name or tech.name }}
+              {% if tech.streak_days and tech.streak_days >= 3 %}
+              <span class="streak-badge">&#x1F525; {{ tech.streak_days }}d</span>
+              {% endif %}
+            </div>
+            <div class="lb-row-meta">
+              <span>{{ tech.rank_title }}</span>
+              <span>&#x1F4BC; {{ tech.total_jobs_completed }} jobs</span>
+              <span>&#x1F4E6; {{ tech.total_stock_received }} units recv'd</span>
+            </div>
+          </div>
+          <div class="lb-row-xp-wrap">
+            <div class="lb-row-xp-label">
+              <span>{{ tech.xp }} XP</span>
+              <span>{{ tech.xp_progress_pct }}%</span>
+            </div>
+            <div class="lb-row-xp-bar">
+              <div class="lb-row-xp-fill" style="width: {{ tech.xp_progress_pct }}%;"></div>
+            </div>
+          </div>
+          <div class="lb-level-chip">Lv.{{ tech.level }}</div>
+          <div class="lb-row-achs">
+            {% for ach in tech.achievements[:5] %}
+            <span class="lb-ach-emoji" title="{{ ach.achievement_name }}: {{ ach.achievement_desc }}">
+              {{ ach.achievement_emoji }}
+            </span>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+    {% else %}
+    <div class="lb-empty">
+      <span class="lb-empty-icon">&#x1F3C6;</span>
+      <h4>No technicians yet!</h4>
+      <p class="text-muted">Select a technician from the navbar and start earning XP.</p>
+      <a href="{{ url_for('technicians_page') }}" class="btn btn-primary mt-2">
+        <i class="bi bi-person-plus me-1"></i>Add First Technician
+      </a>
+    </div>
+    {% endif %}
+
+    <!-- ── HALL OF FAME ──────────────────────────────────────────────────── -->
+    {% if hall_of_fame %}
+    <div class="hof-section">
+      <div class="hof-title">&#x2B50; Hall of Fame &#x2B50;</div>
+      <p class="text-center text-muted mb-3" style="font-size:0.82rem;">
+        Technicians who have reached Level 7 or higher
+      </p>
+      <div class="hof-grid">
+        {% for tech in hall_of_fame %}
+        <div class="hof-card">
+          <span class="hof-avatar">{{ tech.avatar_emoji or '🧑‍🔬' }}</span>
+          <div class="hof-name">{{ tech.display_name or tech.name }}</div>
+          <div class="hof-rank-title">{{ tech.rank_title }}</div>
+          <div class="hof-level">Lv.{{ tech.level }}</div>
+          <div class="mt-2" style="font-size:0.75rem; color:#8b949e;">
+            {{ tech.xp }} total XP &bull; {{ tech.achievements|length }} achievements
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+  </div><!-- /#lbContent -->
+
+  <!-- Bottom link row -->
+  <div class="text-center mt-4">
+    <a href="{{ url_for('technicians_page') }}" class="btn btn-outline-secondary btn-sm me-2">
+      <i class="bi bi-people me-1"></i>Manage Technicians
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-house me-1"></i>Dashboard
+    </a>
+  </div>
+
+</div><!-- /.lb-page -->
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var inTop3 = {{ 'true' if in_top3 else 'false' }};
+  var sessionTech = {{ ('"' + session_tech + '"') | safe if session_tech else 'null' }};
+
+  // Confetti on load if in top 3
+  if (inTop3 && typeof window.labConfetti === 'function') {
+    setTimeout(function () { window.labConfetti('levelup'); }, 600);
+  }
+
+  // Auto-refresh leaderboard data every 30 seconds
+  window.refreshLeaderboard = function () {
+    fetch('/api/leaderboard')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        // Only update XP bars to avoid full re-render flicker
+        data.forEach(function (tech, idx) {
+          var fills = document.querySelectorAll('.podium-xp-fill, .lb-row-xp-fill');
+          // Simple update: refresh page if data changed significantly
+        });
+      })
+      .catch(function () {});
+  };
+
+  setInterval(window.refreshLeaderboard, 30000);
+
+  // Socket listeners for level_up on this page
+  document.addEventListener('live:connected', function (e) {
+    var sock = e.detail.socket;
+    sock.on('level_up', function (data) {
+      if (sessionTech && data.technician_name &&
+          data.technician_name.toLowerCase() === sessionTech.toLowerCase()) {
+        if (typeof window.labConfetti === 'function') {
+          window.labConfetti('levelup');
+        }
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,385 @@
+{% extends "base.html" %}
+{% block title %}Seismograph — Live Activity{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-3">
+  <!-- Header -->
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h1 class="mb-1" style="font-size:1.8rem;font-weight:800;">
+        <span style="color:#ff4757;">&#x26A1;</span>
+        <span style="background:linear-gradient(135deg,#ff4757,#fbbf24);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">SEISMOGRAPH</span>
+        <small style="font-size:0.7em;color:#94a3b8;-webkit-text-fill-color:#94a3b8;"> — LIVE INVENTORY ACTIVITY</small>
+      </h1>
+      <p class="text-muted mb-0" style="font-size:0.85rem;">Real-time seismic monitoring of all lab events</p>
+    </div>
+    <div class="text-end">
+      <div id="richterValue" style="font-size:4rem;font-weight:900;color:#ff4757;text-shadow:0 0 30px rgba(255,71,87,0.8);line-height:1;">0.0</div>
+      <div style="color:#94a3b8;font-size:0.7rem;letter-spacing:2px;text-transform:uppercase;">Richter Scale</div>
+    </div>
+  </div>
+
+  <!-- Stats bar -->
+  <div class="row g-3 mb-4">
+    <div class="col-auto">
+      <div style="background:rgba(255,71,87,0.1);border:1px solid rgba(255,71,87,0.3);border-radius:8px;padding:8px 16px;">
+        <span style="color:#94a3b8;font-size:0.75rem;">EVENTS TODAY</span>
+        <div id="eventsToday" style="color:#ff4757;font-size:1.2rem;font-weight:700;">0</div>
+      </div>
+    </div>
+    <div class="col-auto">
+      <div style="background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);border-radius:8px;padding:8px 16px;">
+        <span style="color:#94a3b8;font-size:0.75rem;">BIGGEST SPIKE</span>
+        <div id="biggestSpike" style="color:#00d4ff;font-size:1.2rem;font-weight:700;">&#x2014;</div>
+      </div>
+    </div>
+    <div class="col-auto">
+      <div style="background:rgba(0,255,157,0.1);border:1px solid rgba(0,255,157,0.3);border-radius:8px;padding:8px 16px;">
+        <span style="color:#94a3b8;font-size:0.75rem;">MOST ACTIVE</span>
+        <div id="mostActive" style="color:#00ff9d;font-size:1.2rem;font-weight:700;">&#x2014;</div>
+      </div>
+    </div>
+    <div class="col-auto ms-auto">
+      <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:8px 16px;font-family:monospace;">
+        <span style="color:#94a3b8;font-size:0.75rem;">LAB TIME</span>
+        <div id="liveClock" style="color:#e2e8f0;font-size:1.2rem;font-weight:700;">--:--:--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Epicenter -->
+  <div id="epicenter" style="background:linear-gradient(135deg,rgba(255,71,87,0.05),rgba(251,191,36,0.05));border:1px solid rgba(255,71,87,0.2);border-radius:12px;padding:16px 24px;margin-bottom:24px;display:none;">
+    <div style="color:#ff4757;font-size:0.7rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:4px;">&#x26A0; EPICENTER — MOST RECENT SIGNIFICANT EVENT</div>
+    <div id="epicenterText" style="color:#e2e8f0;font-size:1.1rem;font-weight:600;"></div>
+  </div>
+
+  <!-- Seismograph Channels -->
+  <div style="background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:24px;margin-bottom:24px;">
+    <div style="color:#94a3b8;font-size:0.7rem;letter-spacing:3px;text-transform:uppercase;margin-bottom:20px;">&#x1F4E1; SEISMIC CHANNELS</div>
+    <div id="channels-container"></div>
+  </div>
+
+  <!-- Event Log -->
+  <div style="background:rgba(0,0,0,0.6);border:1px solid rgba(0,212,255,0.2);border-radius:12px;padding:0;overflow:hidden;">
+    <div style="background:rgba(0,212,255,0.05);border-bottom:1px solid rgba(0,212,255,0.15);padding:12px 20px;display:flex;align-items:center;gap:10px;">
+      <div style="width:8px;height:8px;background:#00ff9d;border-radius:50%;box-shadow:0 0 8px #00ff9d;animation:pulse-dot 1s infinite;"></div>
+      <span style="color:#00d4ff;font-size:0.75rem;letter-spacing:2px;text-transform:uppercase;font-weight:600;">LIVE EVENT LOG</span>
+    </div>
+    <div id="eventLog" style="font-family:'Courier New',monospace;font-size:0.78rem;height:200px;overflow-y:auto;padding:12px 20px;"></div>
+  </div>
+</div>
+
+<style>
+  @keyframes pulse-dot { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+  @keyframes richter-glow {
+    0%,100% { text-shadow: 0 0 30px rgba(255,71,87,0.8); }
+    50% { text-shadow: 0 0 60px rgba(255,71,87,1), 0 0 120px rgba(255,71,87,0.5); }
+  }
+  .channel-row {
+    display: grid;
+    grid-template-columns: 140px 1fr 220px;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+  .channel-row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+  .channel-label { font-size: 0.75rem; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .channel-canvas { height: 60px; width: 100%; border-radius: 4px; }
+  .channel-last-event { font-size: 0.72rem; color: #94a3b8; font-family: 'Courier New', monospace; padding: 8px; background: rgba(0,0,0,0.3); border-radius: 6px; min-height: 44px; }
+</style>
+
+<script>
+const CHANNELS = [
+  { id: 'stock',       label: '&#x1F4E6; STOCK MOVEMENT',  color: '#00d4ff', eventTypes: ['stock_received','stock_adjusted','manual_adjustment','import'] },
+  { id: 'jobs',        label: '&#x1F441; JOB ACTIVITY',     color: '#00ff9d', eventTypes: ['job_created','job_advanced','job_complete','job_pulled','job_matched'] },
+  { id: 'critical',    label: '&#x1F6A8; CRITICAL ALERTS',  color: '#ff4757', eventTypes: ['low_stock','out_of_stock','forecast_alert','critical'] },
+  { id: 'procurement', label: '&#x1F6D2; PROCUREMENT',      color: '#fbbf24', eventTypes: ['po_created','po_received','po_submitted','reorder'] },
+  { id: 'waste',       label: '&#x26A0; WASTE EVENTS',      color: '#ff6b35', eventTypes: ['waste_logged'] },
+  { id: 'system',      label: '&#x2699; SYSTEM',            color: '#7c3aed', eventTypes: [] }
+];
+
+const SPIKE_MAGNITUDES = {
+  out_of_stock: 0.9,
+  low_stock: 0.7,
+  critical: 0.8,
+  job_complete: 0.5,
+  stock_received: 0.4,
+  job_pulled: 0.35,
+  waste_logged: 0.3,
+  po_received: 0.45,
+  forecast_alert: 0.65,
+  default: 0.2
+};
+
+// State
+const channelData = {};
+let totalEvents = 0;
+let biggestSpikeName = '\u2014';
+let biggestSpikeVal = 0;
+let channelCounts = {};
+let richterDecay = 0;
+
+// Build channel UI
+const container = document.getElementById('channels-container');
+CHANNELS.forEach(ch => {
+  channelData[ch.id] = {
+    spikes: [],
+    time: 0,
+    lastEvent: 'Monitoring...',
+    canvas: null,
+    ctx: null
+  };
+  channelCounts[ch.id] = 0;
+
+  const row = document.createElement('div');
+  row.className = 'channel-row';
+  row.innerHTML =
+    '<div class="channel-label" style="color:' + ch.color + ';">' +
+      ch.label +
+      '<div style="color:#94a3b8;font-size:0.65rem;font-weight:400;margin-top:2px;">' +
+        '<span id="count-' + ch.id + '">0</span> events' +
+      '</div>' +
+    '</div>' +
+    '<canvas id="canvas-' + ch.id + '" class="channel-canvas" style="background:rgba(0,0,0,0.3);"></canvas>' +
+    '<div class="channel-last-event" id="last-' + ch.id + '">Monitoring...</div>';
+  container.appendChild(row);
+
+  const canvas = document.getElementById('canvas-' + ch.id);
+  channelData[ch.id].canvas = canvas;
+  channelData[ch.id].ctx = canvas.getContext('2d');
+});
+
+// Resize canvases to fill their parent
+function resizeCanvases() {
+  CHANNELS.forEach(ch => {
+    const canvas = channelData[ch.id].canvas;
+    const parent = canvas.parentElement;
+    canvas.width = parent.offsetWidth;
+    canvas.height = 60;
+  });
+}
+resizeCanvases();
+window.addEventListener('resize', resizeCanvases);
+
+// Inject a spike into a channel
+function injectSpike(channelId, magnitude) {
+  const cd = channelData[channelId];
+  cd.spikes.push({ age: 0, magnitude: magnitude });
+
+  // Update Richter scale
+  const richter = (magnitude * 9).toFixed(1);
+  const richterEl = document.getElementById('richterValue');
+  richterEl.textContent = richter;
+  richterEl.style.animation = 'richter-glow 0.5s ease';
+  richterDecay = magnitude;
+  setTimeout(function() { richterEl.style.animation = ''; }, 500);
+
+  if (magnitude > biggestSpikeVal) {
+    biggestSpikeVal = magnitude;
+    var chDef = CHANNELS.find(function(c) { return c.id === channelId; });
+    biggestSpikeName = chDef ? chDef.label.replace(/[\u{1F4E6}\u{1F441}\u{1F6A8}\u{1F6D2}\u26A0\u2699][\s\uFE0F]*/u, '').trim() : channelId;
+    document.getElementById('biggestSpike').textContent = biggestSpikeName;
+  }
+
+  channelCounts[channelId]++;
+  document.getElementById('count-' + channelId).textContent = channelCounts[channelId];
+
+  // Most active channel
+  var sorted = Object.entries(channelCounts).sort(function(a, b) { return b[1] - a[1]; });
+  var maxChDef = CHANNELS.find(function(c) { return c.id === sorted[0][0]; });
+  var maxLabel = maxChDef ? maxChDef.label.replace(/[\u{1F4E6}\u{1F441}\u{1F6A8}\u{1F6D2}\u26A0\u2699][\s\uFE0F]*/u, '').trim() : sorted[0][0];
+  document.getElementById('mostActive').textContent = maxLabel;
+}
+
+// Helper: hex color to "r,g,b" string
+function hexToRgb(hex) {
+  var r = parseInt(hex.slice(1, 3), 16);
+  var g = parseInt(hex.slice(3, 5), 16);
+  var b = parseInt(hex.slice(5, 7), 16);
+  return r + ',' + g + ',' + b;
+}
+
+// Draw all channels on every animation frame
+function drawChannels(timestamp) {
+  CHANNELS.forEach(function(ch) {
+    var cd = channelData[ch.id];
+    var canvas = cd.canvas;
+    var ctx = cd.ctx;
+    if (!canvas.width) return;
+
+    var W = canvas.width;
+    var H = canvas.height;
+    var mid = H / 2;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Background grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 1;
+    for (var gy = 0; gy <= H; gy += H / 4) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+    }
+    for (var gx = 0; gx <= W; gx += 40) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+    }
+
+    // Centre reference line
+    ctx.strokeStyle = 'rgba(' + hexToRgb(ch.color) + ',0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
+
+    // Age and cull old spikes
+    cd.spikes = cd.spikes.filter(function(s) { return s.age < 120; });
+    cd.spikes.forEach(function(s) { s.age++; });
+
+    // Draw waveform
+    ctx.beginPath();
+    ctx.strokeStyle = ch.color;
+    ctx.lineWidth = 1.5;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = ch.color;
+
+    var t = timestamp * 0.001;
+
+    for (var x = 0; x < W; x++) {
+      var progress = x / W;
+      var timeOffset = progress * 8; // show 8 seconds of history
+      var baseTime = t - 8 + timeOffset;
+
+      // Idle sine wave
+      var y = Math.sin(baseTime * 2.5) * 3 + Math.sin(baseTime * 7.1) * 1.5;
+
+      // Spike contributions
+      cd.spikes.forEach(function(spike) {
+        var spikeProgress = 1 - (spike.age / 120);
+        var spikePosX = W * (1 - spike.age / 120);
+        var dist = Math.abs(x - spikePosX);
+        if (dist < 60) {
+          var envelope = Math.exp(-dist * 0.05) * spikeProgress * spikeProgress;
+          var freq = 15 + spike.magnitude * 10;
+          y += Math.sin(dist * freq * 0.1) * spike.magnitude * (H * 0.42) * envelope;
+        }
+      });
+
+      var py = mid - y;
+      if (x === 0) ctx.moveTo(x, py);
+      else ctx.lineTo(x, py);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Current-time edge indicator
+    ctx.strokeStyle = 'rgba(' + hexToRgb(ch.color) + ',0.6)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(W - 2, 0); ctx.lineTo(W - 2, H); ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // Decay the Richter readout between events
+  if (richterDecay > 0) {
+    richterDecay = Math.max(0, richterDecay - 0.005);
+    var el = document.getElementById('richterValue');
+    el.textContent = richterDecay > 0 ? (richterDecay * 9).toFixed(1) : '0.0';
+  }
+
+  requestAnimationFrame(drawChannels);
+}
+
+// Live clock
+function updateClock() {
+  document.getElementById('liveClock').textContent = new Date().toTimeString().slice(0, 8);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Route an event object to the correct channel id
+function routeEvent(event) {
+  var type = ((event.event_type || event.type || '')).toLowerCase();
+  var channelId = 'system';
+  CHANNELS.forEach(function(ch) {
+    if (ch.eventTypes.some(function(et) { return type.indexOf(et.toLowerCase()) !== -1; })) {
+      channelId = ch.id;
+    }
+  });
+  return channelId;
+}
+
+// Append a line to the event log panel
+function addToLog(event) {
+  var log = document.getElementById('eventLog');
+  var time = new Date().toTimeString().slice(0, 8);
+  var type = event.event_type || event.type || 'event';
+  var msg = event.message || event.description || type;
+  var level = event.level || 'info';
+  var colors = { info: '#00d4ff', warning: '#fbbf24', error: '#ff4757', success: '#00ff9d', danger: '#ff4757' };
+  var color = colors[level] || '#94a3b8';
+
+  var line = document.createElement('div');
+  line.style.cssText = 'color:' + color + ';margin-bottom:3px;border-left:2px solid ' + color + ';padding-left:8px;';
+  line.innerHTML =
+    '<span style="color:#4a5568;">[' + time + ']</span> ' +
+    '<span style="color:#7c3aed;text-transform:uppercase;font-size:0.7rem;">' + type + '</span> ' +
+    '<span style="color:#e2e8f0;">' + msg + '</span>';
+
+  log.insertBefore(line, log.firstChild);
+
+  // Keep log bounded
+  while (log.children.length > 100) log.removeChild(log.lastChild);
+
+  totalEvents++;
+  document.getElementById('eventsToday').textContent = totalEvents;
+
+  // Update epicenter for significant events
+  var mag = SPIKE_MAGNITUDES[type] || SPIKE_MAGNITUDES['default'];
+  if (mag >= 0.4) {
+    document.getElementById('epicenter').style.display = 'block';
+    document.getElementById('epicenterText').textContent = type.toUpperCase() + ': ' + msg;
+  }
+
+  // Update the channel's "last event" side panel
+  var chId = routeEvent(event);
+  var lastEl = document.getElementById('last-' + chId);
+  if (lastEl) {
+    lastEl.textContent = msg;
+    lastEl.style.color = '#e2e8f0';
+  }
+}
+
+// Load historical events on page load (no spikes, just populate the log)
+fetch('/api/live-events')
+  .then(function(r) { return r.json(); })
+  .then(function(data) {
+    var events = Array.isArray(data) ? data : (data.events || []);
+    events.slice().reverse().forEach(function(ev) {
+      addToLog(ev);
+    });
+  })
+  .catch(function() {});
+
+// SocketIO live event listener
+if (typeof io !== 'undefined') {
+  var socket = io();
+  socket.on('live_event', function(data) {
+    addToLog(data);
+    var chId = routeEvent(data);
+    var mag = SPIKE_MAGNITUDES[data.event_type] || SPIKE_MAGNITUDES['default'];
+    injectSpike(chId, mag);
+  });
+  socket.on('connect', function() {
+    addToLog({ event_type: 'system', message: 'Seismograph connected to live event stream', level: 'success' });
+    injectSpike('system', 0.15);
+  });
+}
+
+// Start the animation loop
+requestAnimationFrame(drawChannels);
+
+// Ambient heartbeat — tiny pulse every 8 s when the lab is quiet
+setInterval(function() {
+  injectSpike('system', 0.05);
+}, 8000);
+</script>
+{% endblock %}

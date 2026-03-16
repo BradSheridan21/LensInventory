@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% block title %}Bulk CSV Import — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-upload me-2 text-primary"></i>Bulk CSV Import</h2>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('export_csv_template') }}" class="btn btn-outline-secondary">
+      <i class="bi bi-download me-1"></i>Download Template
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+    </a>
+  </div>
+</div>
+
+{# ── Step indicator ─────────────────────────────────────────────────────────── #}
+<div class="d-flex align-items-center gap-2 mb-4">
+  <span class="badge rounded-pill {% if step == 'upload' %}bg-primary{% else %}bg-secondary{% endif %} px-3 py-2">
+    1 Upload
+  </span>
+  <i class="bi bi-chevron-right text-muted"></i>
+  <span class="badge rounded-pill {% if step == 'preview' %}bg-primary{% else %}bg-secondary{% endif %} px-3 py-2">
+    2 Preview
+  </span>
+  <i class="bi bi-chevron-right text-muted"></i>
+  <span class="badge rounded-pill {% if step == 'results' %}bg-primary{% else %}bg-secondary{% endif %} px-3 py-2">
+    3 Results
+  </span>
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════════════
+   STEP 1 — Upload
+   ══════════════════════════════════════════════════════════════════════════════ #}
+{% if step == 'upload' %}
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-file-earmark-arrow-up me-2 text-primary"></i>Upload CSV File
+      </div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('import_csv') }}" enctype="multipart/form-data" id="uploadForm">
+
+          {# Drag-and-drop zone #}
+          <div id="dropZone"
+               class="border border-2 border-dashed rounded-3 p-5 text-center mb-3"
+               style="border-color: var(--border) !important; cursor: pointer; transition: border-color 0.2s, background-color 0.2s;">
+            <i class="bi bi-cloud-upload fs-1 text-muted mb-2 d-block"></i>
+            <p class="mb-1 fw-semibold">Drag and drop your CSV here</p>
+            <p class="text-muted small mb-3">or click to browse</p>
+            <input type="file" id="csv_file" name="csv_file" accept=".csv"
+                   class="d-none" required>
+            <button type="button" class="btn btn-outline-primary btn-sm"
+                    onclick="document.getElementById('csv_file').click()">
+              <i class="bi bi-folder2-open me-1"></i>Choose File
+            </button>
+            <div id="fileNameDisplay" class="mt-2 text-muted small"></div>
+          </div>
+
+          <div class="d-grid">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-eye me-1"></i>Preview Import
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-info-circle me-2 text-primary"></i>Expected CSV Format
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm mb-0" style="font-size:0.78rem;">
+            <thead class="table-dark">
+              <tr>
+                <th>Column</th>
+                <th>Type</th>
+                <th>Required</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="font-monospace">drawer_location</td><td>Text</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">material</td><td>Text</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">base_curve</td><td>Decimal</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">diameter</td><td>Decimal</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">power_min</td><td>Decimal</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">power_max</td><td>Decimal</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">quantity</td><td>Integer</td><td><i class="bi bi-check-circle text-success"></i></td></tr>
+              <tr><td class="font-monospace">reorder_point</td><td>Integer</td><td class="text-muted">Optional (default 5)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-lightbulb me-2 text-warning"></i>Import Rules
+      </div>
+      <div class="card-body small text-muted">
+        <ul class="mb-0 ps-3">
+          <li class="mb-1">Matching is by <strong>drawer + material + base curve + diameter</strong></li>
+          <li class="mb-1">If a match is found, the quantity is <strong>added</strong> to existing stock</li>
+          <li class="mb-1">If no match, a <strong>new</strong> lens blank record is created</li>
+          <li class="mb-1">Every quantity addition creates a transaction record (type: import)</li>
+          <li>The first row must be the header row</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Sample CSV snippet #}
+<div class="card shadow-sm mt-3">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-code me-2"></i>Sample CSV</span>
+    <a href="{{ url_for('export_csv_template') }}" class="btn btn-sm btn-outline-success">
+      <i class="bi bi-download me-1"></i>Download Template
+    </a>
+  </div>
+  <div class="card-body p-0">
+    <pre class="m-0 p-3" style="font-size:0.78rem; background:var(--bg-secondary); color:var(--text); border-radius:0 0 .375rem .375rem; overflow-x:auto;">drawer_location,material,base_curve,diameter,power_min,power_max,quantity,reorder_point
+A1,CR-39,4.0,70.0,-6.00,+2.00,25,5
+B3,Polycarbonate,6.0,65.0,-12.00,+4.00,10,8
+C2,Hi-Index 1.67,5.0,70.0,-8.00,+4.00,15,3</pre>
+  </div>
+</div>
+
+
+{# ══════════════════════════════════════════════════════════════════════════════
+   STEP 2 — Preview
+   ══════════════════════════════════════════════════════════════════════════════ #}
+{% elif step == 'preview' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card stat-card success shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Will Create</div>
+        <div class="fs-2 fw-bold text-success">{{ counts.create }}</div>
+        <div class="text-muted small">new lens blanks</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card primary shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Will Update</div>
+        <div class="fs-2 fw-bold text-primary">{{ counts.update }}</div>
+        <div class="text-muted small">existing records</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card warning shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Errors</div>
+        <div class="fs-2 fw-bold text-warning">{{ counts.error }}</div>
+        <div class="text-muted small">rows will be skipped</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if counts.error > 0 %}
+<div class="alert alert-warning d-flex gap-2">
+  <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+  <div>
+    <strong>{{ counts.error }} row(s) have errors</strong> and will be skipped during import.
+    Review the table below — error rows are highlighted in red.
+  </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-table me-2"></i>Import Preview ({{ rows|length }} rows)</span>
+    <div class="d-flex gap-2 small">
+      <span class="badge" style="background:#d1fae5;color:#065f46;">Green = Create</span>
+      <span class="badge" style="background:#dbeafe;color:#1e3a8a;">Blue = Update</span>
+      <span class="badge" style="background:#fee2e2;color:#991b1b;">Red = Error</span>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive" style="max-height:500px; overflow-y:auto;">
+      <table class="table table-sm table-hover mb-0" style="font-size:0.82rem;">
+        <thead class="table-dark sticky-top">
+          <tr>
+            <th>#</th>
+            <th>Action</th>
+            <th>Drawer</th>
+            <th>Material</th>
+            <th>BC</th>
+            <th>Diam</th>
+            <th>Power Range</th>
+            <th>Qty</th>
+            <th>Reorder</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr style="
+            {% if row.action == 'create' %}background-color:rgba(16,185,129,0.12);{% endif %}
+            {% if row.action == 'update' %}background-color:rgba(59,130,246,0.12);{% endif %}
+            {% if row.action == 'error' %}background-color:rgba(220,53,69,0.12);{% endif %}
+          ">
+            <td class="text-muted">{{ row.row_num }}</td>
+            <td>
+              {% if row.action == 'create' %}
+                <span class="badge bg-success">Create</span>
+              {% elif row.action == 'update' %}
+                <span class="badge bg-primary">Update</span>
+              {% else %}
+                <span class="badge bg-danger">Error</span>
+              {% endif %}
+            </td>
+            <td class="font-monospace fw-semibold">{{ row.drawer_location or '—' }}</td>
+            <td>{{ row.material or '—' }}</td>
+            <td>{{ row.base_curve if row.base_curve is not none else '—' }}</td>
+            <td>{{ row.diameter if row.diameter is not none else '—' }}</td>
+            <td>
+              {% if row.power_min is not none and row.power_max is not none %}
+                {{ "%+.2f"|format(row.power_min) }} to {{ "%+.2f"|format(row.power_max) }}
+              {% else %}—{% endif %}
+            </td>
+            <td>
+              {% if row.action == 'update' and row.quantity is not none %}
+                <span class="text-muted">{{ row.existing_qty }}</span>
+                <i class="bi bi-arrow-right mx-1 text-muted"></i>
+                <strong>{{ row.qty_after }}</strong>
+                <small class="text-success">(+{{ row.quantity }})</small>
+              {% elif row.quantity is not none %}
+                {{ row.quantity }}
+              {% else %}—{% endif %}
+            </td>
+            <td>{{ row.reorder_point }}</td>
+            <td>
+              {% if row.action == 'error' %}
+                <span class="text-danger small"><i class="bi bi-x-circle me-1"></i>{{ row.error }}</span>
+              {% elif row.action == 'update' %}
+                <span class="text-muted small">qty added to existing</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex gap-3 justify-content-between align-items-center">
+  <a href="{{ url_for('import_csv') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Upload Different File
+  </a>
+  {% if counts.create > 0 or counts.update > 0 %}
+  <form method="POST" action="{{ url_for('import_csv_confirm') }}">
+    <button type="submit" class="btn btn-success btn-lg px-4">
+      <i class="bi bi-check-circle me-2"></i>Confirm Import
+      ({{ counts.create + counts.update }} rows)
+    </button>
+  </form>
+  {% else %}
+  <p class="text-muted mb-0">No valid rows to import.</p>
+  {% endif %}
+</div>
+
+
+{# ══════════════════════════════════════════════════════════════════════════════
+   STEP 3 — Results
+   ══════════════════════════════════════════════════════════════════════════════ #}
+{% elif step == 'results' %}
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card stat-card success shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Created</div>
+        <div class="fs-2 fw-bold text-success">{{ created }}</div>
+        <div class="text-muted small">new lens blanks</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card primary shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Updated</div>
+        <div class="fs-2 fw-bold text-primary">{{ updated }}</div>
+        <div class="text-muted small">existing records</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card warning shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Errors</div>
+        <div class="fs-2 fw-bold text-warning">{{ import_errors|length }}</div>
+        <div class="text-muted small">rows skipped</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if import_errors %}
+<div class="card border-danger shadow-sm mb-4">
+  <div class="card-header bg-danger text-white fw-semibold">
+    <i class="bi bi-exclamation-circle me-2"></i>Import Errors
+  </div>
+  <div class="card-body p-0">
+    <ul class="list-group list-group-flush">
+      {% for err in import_errors %}
+      <li class="list-group-item text-danger small">
+        <i class="bi bi-x-circle me-2"></i>{{ err }}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+<div class="d-flex gap-3">
+  <a href="{{ url_for('index') }}" class="btn btn-primary">
+    <i class="bi bi-house me-1"></i>Go to Dashboard
+  </a>
+  <a href="{{ url_for('import_csv') }}" class="btn btn-outline-primary">
+    <i class="bi bi-upload me-1"></i>Import Another File
+  </a>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const dropZone  = document.getElementById('dropZone');
+  const fileInput = document.getElementById('csv_file');
+  const nameDisplay = document.getElementById('fileNameDisplay');
+
+  if (!dropZone) return;
+
+  function showFile(name) {
+    nameDisplay.textContent = 'Selected: ' + name;
+    nameDisplay.style.color = 'var(--text)';
+    dropZone.style.borderColor = '#0d6efd';
+    dropZone.style.backgroundColor = 'rgba(13,110,253,0.05)';
+  }
+
+  dropZone.addEventListener('click', function (e) {
+    if (e.target.tagName !== 'BUTTON') fileInput.click();
+  });
+
+  fileInput.addEventListener('change', function () {
+    if (this.files[0]) showFile(this.files[0].name);
+  });
+
+  dropZone.addEventListener('dragover', function (e) {
+    e.preventDefault();
+    dropZone.style.borderColor = '#0d6efd';
+    dropZone.style.backgroundColor = 'rgba(13,110,253,0.05)';
+  });
+
+  dropZone.addEventListener('dragleave', function () {
+    dropZone.style.borderColor = 'var(--border)';
+    dropZone.style.backgroundColor = '';
+  });
+
+  dropZone.addEventListener('drop', function (e) {
+    e.preventDefault();
+    dropZone.style.backgroundColor = '';
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      // Transfer to the real input
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+      showFile(file.name);
+    }
+  });
+})();
+</script>
+{% endblock %}

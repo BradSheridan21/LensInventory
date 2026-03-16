@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{% if supplier %}Edit Supplier{% else %}New Supplier{% endif %} — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0">
+    <i class="bi bi-building me-2 text-primary"></i>
+    {% if supplier %}Edit Supplier{% else %}New Supplier{% endif %}
+  </h2>
+  <a href="{{ url_for('suppliers') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Back to Suppliers
+  </a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        {% if supplier %}
+          <form method="post" action="{{ url_for('supplier_edit', supplier_id=supplier.id) }}">
+        {% else %}
+          <form method="post" action="{{ url_for('supplier_new') }}">
+        {% endif %}
+
+          <div class="mb-3">
+            <label for="name" class="form-label fw-semibold">Company Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="name" name="name"
+                   value="{{ supplier.name if supplier else '' }}"
+                   required maxlength="100" placeholder="e.g. Essilor USA">
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="contact_name" class="form-label fw-semibold">Contact Name</label>
+              <input type="text" class="form-control" id="contact_name" name="contact_name"
+                     value="{{ supplier.contact_name if supplier and supplier.contact_name else '' }}"
+                     maxlength="100" placeholder="e.g. Jane Smith">
+            </div>
+            <div class="col-md-6">
+              <label for="phone" class="form-label fw-semibold">Phone</label>
+              <input type="text" class="form-control" id="phone" name="phone"
+                     value="{{ supplier.phone if supplier and supplier.phone else '' }}"
+                     maxlength="30" placeholder="e.g. +1 800-555-0100">
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="email" class="form-label fw-semibold">Email</label>
+              <input type="email" class="form-control" id="email" name="email"
+                     value="{{ supplier.email if supplier and supplier.email else '' }}"
+                     maxlength="100" placeholder="orders@supplier.com">
+            </div>
+            <div class="col-md-6">
+              <label for="website" class="form-label fw-semibold">Website</label>
+              <input type="url" class="form-control" id="website" name="website"
+                     value="{{ supplier.website if supplier and supplier.website else '' }}"
+                     maxlength="200" placeholder="https://supplier.com">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="avg_lead_days" class="form-label fw-semibold">Average Lead Time (days)</label>
+            <div class="input-group" style="max-width:200px;">
+              <input type="number" class="form-control" id="avg_lead_days" name="avg_lead_days"
+                     value="{{ supplier.avg_lead_days if supplier else 7 }}"
+                     min="0" max="365">
+              <span class="input-group-text">days</span>
+            </div>
+            <div class="form-text">Average number of days from order placement to delivery.</div>
+          </div>
+
+          <div class="mb-3">
+            <label for="notes" class="form-label fw-semibold">Notes</label>
+            <textarea class="form-control" id="notes" name="notes" rows="3"
+                      placeholder="Payment terms, special instructions, etc.">{{ supplier.notes if supplier and supplier.notes else '' }}</textarea>
+          </div>
+
+          {% if supplier %}
+          <div class="mb-4">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="is_active" name="is_active"
+                     {% if supplier.is_active %}checked{% endif %}>
+              <label class="form-check-label" for="is_active">Active supplier</label>
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-check-lg me-1"></i>
+              {% if supplier %}Save Changes{% else %}Add Supplier{% endif %}
+            </button>
+            <a href="{{ url_for('suppliers') }}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

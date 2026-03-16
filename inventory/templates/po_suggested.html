@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}Smart Reorder — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div>
+    <h2 class="mb-0">
+      <i class="bi bi-magic me-2 text-warning"></i>Smart Reorder
+    </h2>
+    <p class="text-muted mb-0 mt-1">
+      {{ total_low }} lens SKU{% if total_low != 1 %}s{% endif %} at or below reorder point,
+      grouped by supplier.
+    </p>
+  </div>
+  <a href="{{ url_for('purchase_orders') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-receipt me-1"></i>All POs
+  </a>
+</div>
+
+{% if total_low == 0 %}
+  <div class="alert alert-success text-center py-5">
+    <i class="bi bi-check-circle fs-1 d-block mb-2 text-success"></i>
+    <strong>All stocked up!</strong><br>
+    No lens blanks are currently at or below their reorder points.
+  </div>
+
+{% else %}
+  {% for key, group in sorted_groups %}
+  {% set supplier = group.supplier %}
+  {% set items = group.lenses %}
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        {% if supplier %}
+          <h5 class="mb-0">
+            <i class="bi bi-building me-2 text-primary"></i>
+            <a href="{{ url_for('supplier_detail', supplier_id=supplier.id) }}"
+               class="text-decoration-none">{{ supplier.name }}</a>
+          </h5>
+          {% if supplier.avg_lead_days %}
+            <small class="text-muted">Avg lead time: {{ supplier.avg_lead_days }} days</small>
+          {% endif %}
+        {% else %}
+          <h5 class="mb-0">
+            <i class="bi bi-question-circle me-2 text-muted"></i>No Supplier Assigned
+          </h5>
+          <small class="text-muted">These lenses have no supplier linked. Edit each lens blank to assign one.</small>
+        {% endif %}
+      </div>
+      <div class="d-flex gap-2">
+        {% if supplier %}
+        {# Build query string for pre-filling a new PO #}
+        {% set ns = namespace(qs='supplier=' ~ supplier.id) %}
+        {% for item in items %}
+          {% set ns.qs = ns.qs ~ '&lens_' ~ item.lens.id ~ '=' ~ item.suggested_qty %}
+        {% endfor %}
+        <a href="{{ url_for('po_new') }}?{{ ns.qs }}" class="btn btn-success btn-sm">
+          <i class="bi bi-plus-circle me-1"></i>Create PO for {{ supplier.name }}
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-dark">
+          <tr>
+            <th>Drawer</th>
+            <th>Material</th>
+            <th>Power Range</th>
+            <th class="text-center">In Stock</th>
+            <th class="text-center">Reorder Point</th>
+            <th class="text-center">Urgency</th>
+            <th class="text-center">Suggested Order</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          {% set lens = item.lens %}
+          <tr class="{% if lens.urgency == 'critical' %}table-danger{% elif lens.urgency == 'warning' %}table-warning{% else %}table-info{% endif %}">
+            <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
+            <td>
+              {% if lens.material == 'CR-39' %}
+                <span class="badge bg-primary">{{ lens.material }}</span>
+              {% elif lens.material == 'Polycarbonate' %}
+                <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+              {% elif lens.material == 'Trivex' %}
+                <span class="badge bg-success">{{ lens.material }}</span>
+              {% elif 'Hi-Index' in lens.material %}
+                <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+              {% else %}
+                <span class="badge bg-secondary">{{ lens.material }}</span>
+              {% endif %}
+            </td>
+            <td class="font-monospace small">{{ lens.power_range_display }}</td>
+            <td class="text-center">
+              <span class="fw-bold {% if lens.quantity == 0 %}text-danger{% elif lens.is_low_stock %}text-warning{% endif %}">
+                {{ lens.quantity }}
+              </span>
+            </td>
+            <td class="text-center text-muted">{{ lens.reorder_point }}</td>
+            <td class="text-center">
+              {% if lens.urgency == 'critical' %}
+                <span class="badge bg-danger">Critical</span>
+              {% elif lens.urgency == 'warning' %}
+                <span class="badge bg-warning text-dark">Warning</span>
+              {% else %}
+                <span class="badge bg-info text-dark">Watch</span>
+              {% endif %}
+            </td>
+            <td class="text-center">
+              <span class="badge bg-primary fs-6 px-3">{{ item.suggested_qty }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="table-secondary">
+            <td colspan="6" class="text-end fw-semibold small">Total units to order:</td>
+            <td class="text-center fw-bold">
+              {{ items | sum(attribute='suggested_qty') }}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    {% if supplier %}
+    <div class="card-footer text-end">
+      {% set ns2 = namespace(qs='supplier=' ~ supplier.id) %}
+      {% for item in items %}
+        {% set ns2.qs = ns2.qs ~ '&lens_' ~ item.lens.id ~ '=' ~ item.suggested_qty %}
+      {% endfor %}
+      <a href="{{ url_for('po_new') }}?{{ ns2.qs }}" class="btn btn-success">
+        <i class="bi bi-cart-plus me-1"></i>
+        Create PO for {{ supplier.name }} ({{ items | length }} item{% if items | length != 1 %}s{% endif %})
+      </a>
+    </div>
+    {% else %}
+    <div class="card-footer">
+      <div class="alert alert-warning mb-0 py-2">
+        <i class="bi bi-exclamation-triangle me-2"></i>
+        These lenses have no supplier. To include them in a PO, first
+        <a href="{{ url_for('index') }}" class="alert-link">edit each lens blank</a>
+        and assign a supplier.
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <!-- Summary action bar -->
+  <div class="card shadow-sm bg-body-secondary">
+    <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+      <div>
+        <strong>{{ total_low }} SKUs</strong> need ordering across
+        <strong>{{ sorted_groups | selectattr('1.supplier') | list | length }}</strong>
+        supplier{% if sorted_groups | selectattr('1.supplier') | list | length != 1 %}s{% endif %}.
+      </div>
+      <a href="{{ url_for('po_new') }}" class="btn btn-primary ms-auto">
+        <i class="bi bi-plus-circle me-1"></i>Create Custom PO
+      </a>
+      <a href="{{ url_for('suppliers') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-building me-1"></i>Manage Suppliers
+      </a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

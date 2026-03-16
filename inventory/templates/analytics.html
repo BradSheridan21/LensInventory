@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+{% block title %}Analytics — Lens Inventory{% endblock %}
+
+{% block content %}
+<style>
+  .chart-container { position: relative; height: 300px; }
+  .stat-card-an { border-top: 4px solid; }
+  .burn-badge-red    { color: #dc3545; font-weight: 700; }
+  .burn-badge-yellow { color: #d97706; font-weight: 700; }
+  .burn-badge-green  { color: #198754; font-weight: 700; }
+</style>
+
+<div class="mb-4">
+  <h2 class="mb-0"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Analytics Dashboard</h2>
+  <p class="text-muted small mb-0 mt-1">30-Day Usage Intelligence</p>
+</div>
+
+<!-- Row 1: Stat cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md">
+    <div class="card stat-card-an h-100 shadow-sm" style="border-color:#0d6efd">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Total Units in Stock</div>
+        <div class="fs-2 fw-bold text-primary">{{ total_units }}</div>
+        <div class="text-muted small">across all drawers</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card stat-card-an h-100 shadow-sm" style="border-color:#6f42c1">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Total SKUs</div>
+        <div class="fs-2 fw-bold" style="color:#6f42c1">{{ total_skus }}</div>
+        <div class="text-muted small">unique lens blanks</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card stat-card-an h-100 shadow-sm" style="border-color:#ffc107">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Low Stock SKUs</div>
+        <div class="fs-2 fw-bold text-warning">{{ low_stock_count }}</div>
+        <div class="text-muted small">
+          at or below reorder point
+          {% if low_stock_count > 0 %}
+            <a href="{{ url_for('low_stock') }}" class="ms-1 text-warning">view &rarr;</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card stat-card-an h-100 shadow-sm" style="border-color:#dc3545">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Out of Stock SKUs</div>
+        <div class="fs-2 fw-bold text-danger">{{ zero_stock_count }}</div>
+        <div class="text-muted small">zero units remaining</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="card stat-card-an h-100 shadow-sm" style="border-color:#20c997">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Avg Units / SKU</div>
+        <div class="fs-2 fw-bold" style="color:#20c997">{{ avg_quantity }}</div>
+        <div class="text-muted small">average stock level</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: Line chart + Doughnut chart -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-graph-up me-2 text-primary"></i>Daily Usage — Last 30 Days
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="usageChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-pie-chart me-2 text-primary"></i>Stock by Material (Units)
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="materialDonutChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 3: Bar chart (SKUs by material) + Horizontal bar (top burners) -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-bar-chart me-2 text-primary"></i>SKUs by Material
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="skuBarChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card shadow-sm h-100">
+      <div class="card-header bg-white fw-semibold">
+        <i class="bi bi-fire me-2 text-danger"></i>Top 10 Fastest Burning Lenses (30-Day Usage)
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="burnChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 4: Burn rate table -->
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-table me-2 text-primary"></i>Burn Rate Rankings</span>
+    <span class="badge bg-secondary">{{ top_burners | length }} SKUs with 30-day activity</span>
+  </div>
+  {% if top_burners %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>#</th>
+          <th>Drawer</th>
+          <th>Material</th>
+          <th>Power Range</th>
+          <th class="text-center">Current Stock</th>
+          <th class="text-center">30-Day Usage</th>
+          <th class="text-center">Daily Rate</th>
+          <th class="text-center">Days Remaining</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in top_burners %}
+        <tr {% if item.is_low_stock %}class="table-warning"{% endif %}>
+          <td class="text-muted small">{{ loop.index }}</td>
+          <td><span class="drawer-badge">{{ item.drawer }}</span></td>
+          <td>
+            {% if item.material == 'CR-39' %}
+              <span class="badge bg-primary">{{ item.material }}</span>
+            {% elif item.material == 'Polycarbonate' %}
+              <span class="badge" style="background:#6f42c1;color:white">{{ item.material }}</span>
+            {% elif item.material == 'Trivex' %}
+              <span class="badge bg-success">{{ item.material }}</span>
+            {% elif 'Hi-Index' in item.material %}
+              <span class="badge bg-warning text-dark">{{ item.material }}</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ item.material }}</span>
+            {% endif %}
+          </td>
+          <td class="font-monospace small">{{ item.power_range }}</td>
+          <td class="text-center fw-bold
+            {% if item.quantity == 0 %}text-danger
+            {% elif item.is_low_stock %}text-warning
+            {% else %}text-success{% endif %}">
+            {{ item.quantity }}
+          </td>
+          <td class="text-center fw-semibold text-danger">{{ item.consumed_30d }}</td>
+          <td class="text-center text-muted small">{{ item.daily_rate }}/day</td>
+          <td class="text-center">
+            {% if item.days_left is none %}
+              <span class="text-muted">—</span>
+            {% elif item.days_left < 14 %}
+              <span class="burn-badge-red">{{ item.days_left }}d</span>
+            {% elif item.days_left < 30 %}
+              <span class="burn-badge-yellow">{{ item.days_left }}d</span>
+            {% else %}
+              <span class="burn-badge-green">{{ item.days_left }}d</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            <a href="{{ url_for('lens_history', lens_id=item.id) }}"
+               class="btn btn-outline-secondary btn-sm" title="View history">
+              <i class="bi bi-clock-history"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-center text-muted py-5">
+    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+    No transactions recorded in the last 30 days. Burn rate data will appear as stock is adjusted.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const MATERIAL_COLORS = ['#0d6efd','#6f42c1','#20c997','#fd7e14','#dc3545','#ffc107','#0dcaf0','#198754','#adb5bd','#e83e8c'];
+
+/* Return chart colour tokens based on current theme */
+function chartTheme() {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  return {
+    gridColor:  dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)',
+    tickColor:  dark ? '#8b949e' : '#666',
+    legendColor: dark ? '#e6edf3' : '#666',
+    donutBorder: dark ? '#161b22' : '#ffffff',
+  };
+}
+
+/* Helper: patch all axes + legend colours on a chart instance */
+function patchChartColors(chart) {
+  const t = chartTheme();
+  if (chart.options.scales) {
+    Object.values(chart.options.scales).forEach(function(scale) {
+      if (scale.grid)  scale.grid.color  = t.gridColor;
+      if (scale.ticks) scale.ticks.color = t.tickColor;
+    });
+  }
+  if (chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+    chart.options.plugins.legend.labels.color = t.legendColor;
+  }
+  // Doughnut border colour
+  if (chart.data && chart.data.datasets) {
+    chart.data.datasets.forEach(function(ds) {
+      if (ds.borderColor !== undefined && typeof ds.borderColor === 'string') {
+        ds.borderColor = t.donutBorder;
+      }
+    });
+  }
+  chart.update('none');
+}
+
+const _allCharts = [];
+
+// ── Daily Usage Line Chart ────────────────────────────────────────────────────
+(function() {
+  const t   = chartTheme();
+  const ctx = document.getElementById('usageChart').getContext('2d');
+  const ch  = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: {{ usage_labels | tojson }},
+      datasets: [
+        {
+          label: 'Units Used',
+          data: {{ usage_data | tojson }},
+          borderColor: '#dc3545',
+          backgroundColor: 'rgba(220,53,69,0.12)',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          borderWidth: 2,
+        },
+        {
+          label: 'Units Received',
+          data: {{ receive_data | tojson }},
+          borderColor: '#198754',
+          backgroundColor: 'rgba(25,135,84,0.10)',
+          fill: true,
+          tension: 0.35,
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          borderWidth: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top', labels: { color: t.legendColor } },
+        tooltip: { mode: 'index', intersect: false },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0, color: t.tickColor },
+          grid: { color: t.gridColor },
+        },
+        x: {
+          ticks: { maxTicksLimit: 10, maxRotation: 45, minRotation: 0, color: t.tickColor },
+          grid: { display: false },
+        },
+      },
+    },
+  });
+  _allCharts.push(ch);
+})();
+
+// ── Material Doughnut Chart ───────────────────────────────────────────────────
+(function() {
+  const t   = chartTheme();
+  const ctx = document.getElementById('materialDonutChart').getContext('2d');
+  const ch  = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: {{ material_labels | tojson }},
+      datasets: [{
+        data: {{ material_data | tojson }},
+        backgroundColor: MATERIAL_COLORS,
+        borderWidth: 2,
+        borderColor: t.donutBorder,
+        hoverOffset: 8,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'right',
+          labels: { boxWidth: 14, padding: 10, font: { size: 12 }, color: t.legendColor },
+        },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) {
+              const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+              const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : 0;
+              return ` ${ctx.label}: ${ctx.parsed} units (${pct}%)`;
+            }
+          }
+        },
+      },
+      cutout: '60%',
+    },
+  });
+  _allCharts.push(ch);
+})();
+
+// ── SKU Bar Chart ─────────────────────────────────────────────────────────────
+(function() {
+  const t   = chartTheme();
+  const ctx = document.getElementById('skuBarChart').getContext('2d');
+  const ch  = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: {{ material_sku_labels | tojson }},
+      datasets: [{
+        label: 'SKU Count',
+        data: {{ material_sku_data | tojson }},
+        backgroundColor: MATERIAL_COLORS,
+        borderRadius: 4,
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0, color: t.tickColor },
+          grid: { color: t.gridColor },
+        },
+        x: {
+          grid: { display: false },
+          ticks: { maxRotation: 30, minRotation: 0, color: t.tickColor },
+        },
+      },
+    },
+  });
+  _allCharts.push(ch);
+})();
+
+// ── Burn Rate Horizontal Bar Chart ───────────────────────────────────────────
+(function() {
+  const t       = chartTheme();
+  const ctx     = document.getElementById('burnChart').getContext('2d');
+  const burners = {{ top_burners | tojson }};
+  const labels  = burners.map(b => `${b.material.substring(0,8)} · ${b.drawer} · ${b.power_range}`);
+  const data    = burners.map(b => b.consumed_30d);
+  const colors  = burners.map(b => b.is_low_stock ? '#dc3545' : '#fd7e14');
+
+  const ch = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: '30-Day Consumption',
+        data: data,
+        backgroundColor: colors,
+        borderRadius: 4,
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) {
+              return ` ${ctx.parsed.x} units consumed`;
+            }
+          }
+        },
+      },
+      scales: {
+        x: {
+          beginAtZero: true,
+          ticks: { precision: 0, color: t.tickColor },
+          grid: { color: t.gridColor },
+        },
+        y: {
+          grid: { display: false },
+          ticks: { font: { size: 11 }, color: t.tickColor },
+        },
+      },
+    },
+  });
+  _allCharts.push(ch);
+})();
+
+/* Re-colour all charts whenever the theme changes */
+document.addEventListener('themechange', function () {
+  _allCharts.forEach(patchChartColors);
+});
+</script>
+{% endblock %}

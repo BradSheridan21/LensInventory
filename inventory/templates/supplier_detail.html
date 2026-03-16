@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}{{ supplier.name }} — Suppliers{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div>
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-1">
+        <li class="breadcrumb-item"><a href="{{ url_for('suppliers') }}">Suppliers</a></li>
+        <li class="breadcrumb-item active">{{ supplier.name }}</li>
+      </ol>
+    </nav>
+    <h2 class="mb-0">
+      <i class="bi bi-building me-2 text-primary"></i>{{ supplier.name }}
+      {% if not supplier.is_active %}
+        <span class="badge bg-secondary ms-2 fs-6">Inactive</span>
+      {% endif %}
+    </h2>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="{{ url_for('po_new') }}?supplier={{ supplier.id }}" class="btn btn-success">
+      <i class="bi bi-plus-circle me-1"></i>Create PO
+    </a>
+    <button type="button" class="btn btn-outline-primary"
+            data-bs-toggle="modal" data-bs-target="#editModal">
+      <i class="bi bi-pencil me-1"></i>Edit
+    </button>
+    <form method="post" action="{{ url_for('supplier_delete', supplier_id=supplier.id) }}" class="d-inline"
+          onsubmit="return confirm('Delete this supplier? This cannot be undone.');">
+      <button type="submit" class="btn btn-outline-danger">
+        <i class="bi bi-trash me-1"></i>Delete
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Stats row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-4">
+    <div class="card stat-card primary h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Lens SKUs Supplied</div>
+        <div class="fs-2 fw-bold text-primary">{{ supplier.lens_blanks | length }}</div>
+        <div class="text-muted small">unique blanks</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card success h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Units Ordered This Year</div>
+        <div class="fs-2 fw-bold text-success">{{ total_ordered_year }}</div>
+        <div class="text-muted small">across all POs</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-sm-4">
+    <div class="card stat-card warning h-100 shadow-sm">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Avg Lead Time</div>
+        <div class="fs-2 fw-bold text-warning">{{ supplier.avg_lead_days }}</div>
+        <div class="text-muted small">days</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Left: Contact info -->
+  <div class="col-lg-4">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-info-circle me-2 text-primary"></i>Contact Info
+      </div>
+      <div class="card-body">
+        {% if supplier.contact_name %}
+          <div class="mb-2">
+            <span class="text-muted small d-block">Contact</span>
+            <strong>{{ supplier.contact_name }}</strong>
+          </div>
+        {% endif %}
+        {% if supplier.phone %}
+          <div class="mb-2">
+            <span class="text-muted small d-block">Phone</span>
+            <a href="tel:{{ supplier.phone }}">{{ supplier.phone }}</a>
+          </div>
+        {% endif %}
+        {% if supplier.email %}
+          <div class="mb-2">
+            <span class="text-muted small d-block">Email</span>
+            <a href="mailto:{{ supplier.email }}">{{ supplier.email }}</a>
+          </div>
+        {% endif %}
+        {% if supplier.website %}
+          <div class="mb-2">
+            <span class="text-muted small d-block">Website</span>
+            <a href="{{ supplier.website }}" target="_blank" rel="noopener">
+              {{ supplier.website | replace('https://','') | replace('http://','') | truncate(40) }}
+            </a>
+          </div>
+        {% endif %}
+        {% if supplier.notes %}
+          <hr class="my-2">
+          <span class="text-muted small d-block mb-1">Notes</span>
+          <p class="mb-0 small">{{ supplier.notes }}</p>
+        {% endif %}
+        {% if not supplier.contact_name and not supplier.phone and not supplier.email and not supplier.website and not supplier.notes %}
+          <p class="text-muted mb-0 small">No contact info recorded.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: PO history + lens list -->
+  <div class="col-lg-8">
+    <!-- Recent POs -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold"><i class="bi bi-receipt me-2 text-primary"></i>Recent Purchase Orders</span>
+        <a href="{{ url_for('purchase_orders') }}" class="btn btn-outline-secondary btn-sm">View All POs</a>
+      </div>
+      {% if recent_pos %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>PO Number</th>
+              <th>Status</th>
+              <th>Items</th>
+              <th>Created</th>
+              <th>Expected</th>
+              <th class="text-end">Total Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for po in recent_pos %}
+            <tr>
+              <td>
+                <a href="{{ url_for('po_detail', po_id=po.id) }}" class="fw-mono fw-semibold">
+                  {{ po.po_number }}
+                </a>
+              </td>
+              <td>
+                <span class="badge bg-{{ po.status_badge }}">{{ po.status | title }}</span>
+              </td>
+              <td>{{ po.total_items }}</td>
+              <td class="text-muted small">{{ po.created_at.strftime('%b %d, %Y') }}</td>
+              <td class="text-muted small">
+                {% if po.expected_at %}{{ po.expected_at.strftime('%b %d, %Y') }}{% else %}&mdash;{% endif %}
+              </td>
+              <td class="text-end">
+                {% if po.total_cost %}${{ "%.2f"|format(po.total_cost) }}{% else %}&mdash;{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="card-body text-center text-muted py-4">
+          <i class="bi bi-receipt fs-2 d-block mb-2"></i>No purchase orders yet.
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Lens blanks supplied -->
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-boxes me-2 text-primary"></i>Lens Blanks Supplied
+        <span class="badge bg-secondary ms-1">{{ supplier.lens_blanks | length }}</span>
+      </div>
+      {% if supplier.lens_blanks %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>Drawer</th>
+              <th>Material</th>
+              <th>BC</th>
+              <th>Power Range</th>
+              <th>In Stock</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lens in supplier.lens_blanks | sort(attribute='drawer_location') %}
+            <tr>
+              <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
+              <td><span class="badge bg-secondary">{{ lens.material }}</span></td>
+              <td>{{ "%.2f"|format(lens.base_curve) }}</td>
+              <td class="font-monospace small">{{ lens.power_range_display }}</td>
+              <td>
+                <span class="fw-bold {% if lens.is_low_stock %}text-danger{% endif %}">
+                  {{ lens.quantity }}
+                </span>
+              </td>
+              <td>
+                {% if lens.quantity == 0 %}
+                  <span class="badge bg-danger">Out</span>
+                {% elif lens.is_low_stock %}
+                  <span class="badge bg-warning text-dark">Low</span>
+                {% else %}
+                  <span class="badge bg-success">OK</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="card-body text-center text-muted py-4">
+          <i class="bi bi-boxes fs-2 d-block mb-2"></i>
+          No lens blanks are linked to this supplier yet.
+          <br><small>Edit a lens blank and assign this supplier.</small>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Edit Supplier</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('supplier_edit', supplier_id=supplier.id) }}">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Company Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" name="name"
+                   value="{{ supplier.name }}" required maxlength="100">
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Contact Name</label>
+              <input type="text" class="form-control" name="contact_name"
+                     value="{{ supplier.contact_name or '' }}" maxlength="100">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Phone</label>
+              <input type="text" class="form-control" name="phone"
+                     value="{{ supplier.phone or '' }}" maxlength="30">
+            </div>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Email</label>
+              <input type="email" class="form-control" name="email"
+                     value="{{ supplier.email or '' }}" maxlength="100">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Website</label>
+              <input type="url" class="form-control" name="website"
+                     value="{{ supplier.website or '' }}" maxlength="200">
+            </div>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Avg Lead Days</label>
+              <input type="number" class="form-control" name="avg_lead_days"
+                     value="{{ supplier.avg_lead_days }}" min="0" max="365">
+            </div>
+            <div class="col-md-8 d-flex align-items-end">
+              <div class="form-check form-switch mb-1">
+                <input class="form-check-input" type="checkbox" id="editIsActive" name="is_active"
+                       {% if supplier.is_active %}checked{% endif %}>
+                <label class="form-check-label" for="editIsActive">Active supplier</label>
+              </div>
+            </div>
+          </div>
+          <div class="mb-1">
+            <label class="form-label fw-semibold">Notes</label>
+            <textarea class="form-control" name="notes" rows="2">{{ supplier.notes or '' }}</textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg me-1"></i>Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

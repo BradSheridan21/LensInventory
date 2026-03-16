@@ -1,0 +1,674 @@
+{% extends 'base.html' %}
+{% block title %}Time Machine — Lens Inventory{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Time Machine specific styles ───────────────────────────────────────── */
+  #tmControls {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    z-index: 1000;
+    background: var(--surface);
+    border-top: 2px solid var(--border);
+    padding: 12px 20px 14px;
+    box-shadow: 0 -6px 28px rgba(0,0,0,0.18);
+  }
+  #tmActivityBar {
+    height: 44px;
+    display: flex;
+    align-items: flex-end;
+    gap: 1px;
+    margin-bottom: 10px;
+    cursor: crosshair;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+    padding: 4px 4px 0;
+    overflow: hidden;
+  }
+  .tm-bar-segment {
+    flex: 1;
+    border-radius: 2px 2px 0 0;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.15s ease, height 0.2s ease !important;
+    min-width: 2px;
+  }
+  .tm-bar-segment:hover { opacity: 1; }
+  .tm-bar-active { outline: 2px solid #a78bfa; outline-offset: 0; opacity: 1 !important; }
+
+  #tmScrubber {
+    accent-color: #7c3aed;
+    height: 6px;
+    cursor: pointer;
+  }
+
+  .tm-stat-card {
+    border-top: 3px solid;
+    border-radius: 10px;
+    padding: 14px 16px 10px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    text-align: center;
+    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+  }
+  .tm-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  }
+  .tm-stat-card .tm-stat-icon {
+    font-size: 1.5rem;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .tm-stat-card .tm-stat-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .tm-stat-card .tm-stat-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .tm-lens-card {
+    border-radius: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.15s ease, box-shadow 0.15s ease !important;
+  }
+  .tm-lens-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 12px rgba(0,0,0,0.12);
+  }
+  .tm-lens-card .tm-health-bar {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    border-radius: 8px 0 0 8px;
+  }
+  .tm-lens-card .tm-drawer {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .tm-lens-card .tm-material {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+  }
+  .tm-lens-card .tm-qty {
+    font-size: 1.9rem;
+    font-weight: 800;
+    line-height: 1;
+    margin: 2px 0;
+  }
+  .tm-lens-card .tm-power {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    word-break: break-word;
+  }
+
+  @keyframes tm-flash-green {
+    0%   { background: rgba(25,135,84,0.35); }
+    100% { background: transparent; }
+  }
+  @keyframes tm-flash-red {
+    0%   { background: rgba(220,53,69,0.35); }
+    100% { background: transparent; }
+  }
+  .tm-flash-up   { animation: tm-flash-green 1.2s ease forwards; }
+  .tm-flash-down { animation: tm-flash-red   1.2s ease forwards; }
+
+  @keyframes tm-playing-pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.4; }
+  }
+  #tmPlayingDot { animation: tm-playing-pulse 1s ease-in-out infinite; }
+
+  .tm-event-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 20px;
+    padding: 3px 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .tm-event-receive { background: rgba(25,135,84,0.15); color: #198754; border: 1px solid rgba(25,135,84,0.3); }
+  .tm-event-adjust  { background: rgba(13,110,253,0.12); color: #0d6efd; border: 1px solid rgba(13,110,253,0.25); }
+  .tm-event-usage   { background: rgba(255,193,7,0.15);  color: #b45309; border: 1px solid rgba(255,193,7,0.3); }
+  .tm-event-waste   { background: rgba(220,53,69,0.12);  color: #dc3545; border: 1px solid rgba(220,53,69,0.25); }
+  [data-theme="dark"] .tm-event-usage { color: #fbbf24; }
+
+  .tm-legend-dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .tm-header-glow {
+    text-shadow: 0 0 30px rgba(124,58,237,0.35);
+  }
+
+  .tm-timestamp-big {
+    font-size: 1.5rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--text);
+  }
+  [data-theme="dark"] .tm-timestamp-big {
+    color: #a78bfa;
+  }
+
+  /* Filter bar */
+  #tmFilterBar .btn-check:checked + .btn {
+    background: #7c3aed;
+    border-color: #7c3aed;
+    color: #fff;
+  }
+</style>
+
+<div class="container-fluid py-3" style="padding-bottom: 140px;">
+
+  <!-- ── Header ──────────────────────────────────────────────────────────── -->
+  <div class="d-flex align-items-start gap-3 mb-4 flex-wrap">
+    <div style="font-size:3rem;line-height:1;flex-shrink:0;">&#x23F0;</div>
+    <div class="flex-fill">
+      <h1 class="mb-0 fw-bold tm-header-glow" style="letter-spacing:0.03em;">TIME MACHINE</h1>
+      <div class="tm-timestamp-big mt-1" id="tmTimestampBig">Now</div>
+      <div style="font-size:0.8rem;color:var(--text-muted);" id="tmSubLabel">Viewing current inventory state</div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span id="tmLiveIndicator" class="badge bg-success fs-6 px-3 py-2">
+        <span class="mc-live-dot connected me-1" style="width:8px;height:8px;"></span>
+        LIVE
+      </span>
+      <span id="tmPastIndicator" class="badge bg-warning text-dark fs-6 px-3 py-2" style="display:none;">
+        &#x23F0; PAST
+      </span>
+      <span id="tmPlayingIndicator" style="display:none;" class="badge bg-primary fs-6 px-3 py-2">
+        <span id="tmPlayingDot" style="display:inline-block;width:8px;height:8px;background:#fff;border-radius:50%;margin-right:5px;"></span>
+        PLAYING
+      </span>
+    </div>
+  </div>
+
+  <!-- ── Stats Row ────────────────────────────────────────────────────────── -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="tm-stat-card" style="border-top-color:#0d6efd;">
+        <div class="tm-stat-icon">&#x1F4E6;</div>
+        <div class="tm-stat-value text-primary" id="tmTotalUnits">—</div>
+        <div class="tm-stat-label">Total Units</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="tm-stat-card" style="border-top-color:#6f42c1;">
+        <div class="tm-stat-icon">&#x1F3F7;&#xFE0F;</div>
+        <div class="tm-stat-value" style="color:#6f42c1;" id="tmTotalSkus">—</div>
+        <div class="tm-stat-label">Active SKUs</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="tm-stat-card" style="border-top-color:#ffc107;">
+        <div class="tm-stat-icon">&#x26A0;&#xFE0F;</div>
+        <div class="tm-stat-value text-warning" id="tmLowCount">—</div>
+        <div class="tm-stat-label">Low Stock</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="tm-stat-card" style="border-top-color:#dc3545;">
+        <div class="tm-stat-icon">&#x1F6AB;</div>
+        <div class="tm-stat-value text-danger" id="tmEmptyCount">—</div>
+        <div class="tm-stat-label">Empty Slots</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── No-data banner (shown if no transactions exist) ──────────────────── -->
+  {% if total_txns == 0 %}
+  <div class="alert alert-info d-flex align-items-center gap-2 mb-4">
+    <i class="bi bi-info-circle-fill fs-5"></i>
+    <div>
+      <strong>No transaction history yet.</strong>
+      The Time Machine shows inventory as it appears today. Start adjusting stock to build a history you can replay.
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mb-4">
+    <!-- ── Inventory Grid ─────────────────────────────────────────────────── -->
+    <div class="col-12 col-xl-8">
+      <!-- Filter bar -->
+      <div class="d-flex align-items-center gap-2 mb-3 flex-wrap" id="tmFilterBar">
+        <span class="text-muted small fw-semibold">Filter:</span>
+        <div class="btn-group btn-group-sm" role="group">
+          <input type="radio" class="btn-check" name="tmFilter" id="tmFilterAll" value="all" autocomplete="off" checked>
+          <label class="btn btn-outline-secondary" for="tmFilterAll">All</label>
+          <input type="radio" class="btn-check" name="tmFilter" id="tmFilterLow" value="low" autocomplete="off">
+          <label class="btn btn-outline-warning" for="tmFilterLow">Low</label>
+          <input type="radio" class="btn-check" name="tmFilter" id="tmFilterEmpty" value="empty" autocomplete="off">
+          <label class="btn btn-outline-danger" for="tmFilterEmpty">Empty</label>
+          <input type="radio" class="btn-check" name="tmFilter" id="tmFilterHealthy" value="healthy" autocomplete="off">
+          <label class="btn btn-outline-success" for="tmFilterHealthy">Healthy</label>
+        </div>
+        <input type="text" class="form-control form-control-sm" id="tmSearch"
+               placeholder="Search drawer or material..." style="max-width:220px;"
+               oninput="applyTMFilter()">
+        <span class="text-muted small ms-auto" id="tmGridCount"></span>
+      </div>
+
+      <!-- Legend -->
+      <div class="d-flex align-items-center gap-3 mb-2 flex-wrap" style="font-size:0.75rem;color:var(--text-muted);">
+        <span class="d-flex align-items-center gap-1"><span class="tm-legend-dot" style="background:#198754;"></span> Healthy</span>
+        <span class="d-flex align-items-center gap-1"><span class="tm-legend-dot" style="background:#ffc107;"></span> Low Stock</span>
+        <span class="d-flex align-items-center gap-1"><span class="tm-legend-dot" style="background:#dc3545;"></span> Empty</span>
+        <span class="d-flex align-items-center gap-1"><span style="display:inline-block;width:22px;height:10px;border-radius:3px;background:rgba(25,135,84,0.3);"></span> Qty increased</span>
+        <span class="d-flex align-items-center gap-1"><span style="display:inline-block;width:22px;height:10px;border-radius:3px;background:rgba(220,53,69,0.3);"></span> Qty decreased</span>
+      </div>
+
+      <div id="tmInventoryGrid" class="row g-2">
+        <div class="col-12 text-center py-5 text-muted">
+          <div class="spinner-border mb-2"></div>
+          <div>Loading inventory snapshot...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Recent Events Panel ────────────────────────────────────────────── -->
+    <div class="col-12 col-xl-4">
+      <div class="card h-100">
+        <div class="card-header d-flex align-items-center justify-content-between py-2">
+          <span class="fw-semibold" style="font-size:0.85rem;">
+            <i class="bi bi-clock-history me-1 text-primary"></i>
+            Changes This Hour
+          </span>
+          <span id="tmEventCount" class="badge bg-secondary">0</span>
+        </div>
+        <div class="card-body p-0" style="overflow-y:auto;max-height:480px;">
+          <div id="tmRecentEvents" class="p-2">
+            <div class="text-center text-muted py-4" style="font-size:0.82rem;">
+              No events near this timestamp
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<!-- ── Time Controls (fixed bottom) ─────────────────────────────────────── -->
+<div id="tmControls">
+  <!-- Activity bar -->
+  <div id="tmActivityBar" title="Click any bar to jump to that day"></div>
+
+  <!-- Controls row -->
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <button id="tmPlayBtn" class="btn btn-sm btn-primary" onclick="toggleTMPlay()" style="min-width:80px;">
+      &#x25B6; Play
+    </button>
+    <button class="btn btn-sm btn-outline-secondary" onclick="stepTM(-1)" title="-1 day">
+      &#x25C0;&#x25C0; -1d
+    </button>
+    <button class="btn btn-sm btn-outline-secondary" onclick="stepTM(1)" title="+1 day">
+      +1d &#x25B6;&#x25B6;
+    </button>
+    <input type="range" id="tmScrubber" class="flex-fill"
+           min="0" max="1000" value="1000"
+           oninput="onTMScrub(this.value)"
+           style="min-width:120px;">
+    <input type="date" id="tmDatePicker" class="form-control form-control-sm"
+           style="width:auto;" onchange="onTMDatePick(this.value)">
+    <select id="tmSpeed" class="form-select form-select-sm" style="width:auto;" title="Playback speed">
+      <option value="1000">1x</option>
+      <option value="200">5x</option>
+      <option value="33">30x</option>
+    </select>
+    <button class="btn btn-sm btn-outline-danger" onclick="resetTMToNow()" title="Return to live view">
+      &#x2B24; Live
+    </button>
+    <span class="text-muted small ms-1 d-none d-md-inline" id="tmTxnCount">
+      {{ total_txns }} transaction{% if total_txns != 1 %}s{% endif %} total
+    </span>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Time Machine JavaScript ──────────────────────────────────────────────────
+const TM_EARLIEST = {{ earliest.isoformat()|tojson if earliest else 'null' }};
+let tmCurrentTs    = new Date().toISOString();
+let tmPlaying      = false;
+let tmPlayInterval = null;
+let tmCache        = new Map();
+let tmEarliestDate = TM_EARLIEST ? new Date(TM_EARLIEST) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+let tmDebounceTimer = null;
+let tmTimeline     = [];
+let tmLastSnapshot = null; // for diff flashing
+let tmAllItems     = [];   // full unfiltered snapshot
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  setupDatePicker();
+  await loadTimeline();
+  await loadSnapshot(new Date().toISOString());
+
+  // Wire filter radio buttons
+  document.querySelectorAll('input[name="tmFilter"]').forEach(r => {
+    r.addEventListener('change', applyTMFilter);
+  });
+});
+
+// ── Timeline ─────────────────────────────────────────────────────────────────
+async function loadTimeline() {
+  try {
+    const res  = await fetch('/api/time-machine/timeline');
+    const data = await res.json();
+    tmTimeline = data.events || [];
+    renderActivityBar(tmTimeline);
+  } catch (e) {
+    console.warn('Timeline load failed', e);
+  }
+}
+
+function renderActivityBar(events) {
+  const bar = document.getElementById('tmActivityBar');
+  if (!events.length) {
+    bar.innerHTML = '<span style="font-size:0.75rem;color:var(--text-muted);padding:4px 8px;align-self:center;">No transaction history yet</span>';
+    return;
+  }
+  const maxCount = Math.max(...events.map(e => e.count), 1);
+  bar.innerHTML = events.map(e => {
+    const h     = Math.max(4, Math.round((e.count / maxCount) * 36));
+    const color = e.receives > 0 && e.receives >= e.usages ? '#198754' : '#dc3545';
+    return `<div class="tm-bar-segment"
+                 title="${e.date}: ${e.count} event${e.count !== 1 ? 's' : ''} — +${e.receives} in / -${e.usages + e.waste} out"
+                 data-date="${e.date}"
+                 onclick="onTMDatePick('${e.date}')"
+                 style="height:${h}px;background:${color};"></div>`;
+  }).join('');
+}
+
+function highlightActivityBar(ts) {
+  const d   = new Date(ts);
+  const day = d.toISOString().split('T')[0];
+  document.querySelectorAll('.tm-bar-segment').forEach(el => {
+    if (el.dataset.date === day) el.classList.add('tm-bar-active');
+    else                         el.classList.remove('tm-bar-active');
+  });
+}
+
+// ── Snapshot loading ─────────────────────────────────────────────────────────
+async function loadSnapshot(ts) {
+  const cacheKey = ts.substring(0, 16); // minute-level granularity
+  if (tmCache.has(cacheKey)) {
+    renderSnapshot(tmCache.get(cacheKey));
+    return;
+  }
+
+  document.getElementById('tmInventoryGrid').innerHTML =
+    '<div class="col-12 text-center py-5"><div class="spinner-border text-primary mb-2"></div><div class="text-muted small">Loading snapshot...</div></div>';
+
+  try {
+    const res  = await fetch(`/api/time-machine/snapshot?ts=${encodeURIComponent(ts)}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    tmCache.set(cacheKey, data);
+    renderSnapshot(data);
+  } catch (e) {
+    console.error('Snapshot error:', e);
+    document.getElementById('tmInventoryGrid').innerHTML =
+      `<div class="col-12"><div class="alert alert-danger">Failed to load snapshot: ${e.message}</div></div>`;
+  }
+}
+
+// ── Render snapshot ──────────────────────────────────────────────────────────
+function renderSnapshot(data) {
+  // Stats
+  animateCounter('tmTotalUnits', data.stats.total_units);
+  animateCounter('tmTotalSkus',  data.stats.total_skus);
+  animateCounter('tmLowCount',   data.stats.low_count);
+  animateCounter('tmEmptyCount', data.stats.empty_count);
+
+  // Timestamp display
+  const ts    = new Date(data.timestamp);
+  const isNow = (Date.now() - ts.getTime()) < 90000;
+  const tsStr = isNow ? 'NOW — ' + ts.toLocaleTimeString() : ts.toLocaleString();
+  document.getElementById('tmTimestampBig').textContent     = tsStr;
+  document.getElementById('tmSubLabel').textContent         = isNow
+    ? 'Viewing current inventory state'
+    : `Viewing inventory as of ${ts.toLocaleDateString(undefined, {weekday:'long',year:'numeric',month:'long',day:'numeric'})}`;
+  document.getElementById('tmLiveIndicator').style.display  = isNow ? '' : 'none';
+  document.getElementById('tmPastIndicator').style.display  = isNow ? 'none' : '';
+
+  highlightActivityBar(data.timestamp);
+
+  // Build diff map from previous snapshot
+  const prevQty = {};
+  if (tmLastSnapshot) {
+    tmLastSnapshot.snapshot.forEach(item => { prevQty[item.id] = item.quantity; });
+  }
+
+  tmAllItems = data.snapshot;
+  applyTMFilter(prevQty);
+
+  // Recent events
+  renderRecentEvents(data.recent_events || []);
+
+  tmLastSnapshot = data;
+}
+
+function applyTMFilter(prevQty) {
+  if (typeof prevQty !== 'object' || Array.isArray(prevQty)) prevQty = {};
+
+  const filterVal  = document.querySelector('input[name="tmFilter"]:checked')?.value || 'all';
+  const searchText = (document.getElementById('tmSearch')?.value || '').toLowerCase();
+
+  let items = tmAllItems;
+
+  if (filterVal === 'low')     items = items.filter(i => i.is_low && !i.is_empty);
+  else if (filterVal === 'empty')   items = items.filter(i => i.is_empty);
+  else if (filterVal === 'healthy') items = items.filter(i => !i.is_low);
+
+  if (searchText) {
+    items = items.filter(i =>
+      i.drawer_location.toLowerCase().includes(searchText) ||
+      i.material.toLowerCase().includes(searchText)
+    );
+  }
+
+  document.getElementById('tmGridCount').textContent = `${items.length} of ${tmAllItems.length} SKUs`;
+
+  const grid = document.getElementById('tmInventoryGrid');
+
+  if (!items.length) {
+    grid.innerHTML = '<div class="col-12 text-center text-muted py-5 small">No items match the current filter.</div>';
+    return;
+  }
+
+  const html = items.map(item => {
+    const color   = item.is_empty ? '#dc3545' : item.is_low ? '#d97706' : '#198754';
+    const bgAlpha = item.is_empty ? 'rgba(220,53,69,0.07)' : item.is_low ? 'rgba(255,193,7,0.07)' : 'rgba(25,135,84,0.04)';
+    const prev    = prevQty[item.id];
+    let   flash   = '';
+    if (prev !== undefined && prev !== item.quantity) {
+      flash = item.quantity > prev ? 'tm-flash-up' : 'tm-flash-down';
+    }
+    const pct = item.reorder_point > 0
+      ? Math.min(100, Math.round((item.quantity / (item.reorder_point * 3)) * 100))
+      : (item.quantity > 0 ? 100 : 0);
+
+    return `<div class="col-6 col-md-4 col-lg-3 col-xxl-2">
+      <div class="tm-lens-card ${flash}" style="background:${bgAlpha};"
+           id="tm-item-${item.id}">
+        <div class="tm-health-bar" style="background:${color};"></div>
+        <div class="ps-2">
+          <div class="tm-drawer" style="color:${color};">${item.drawer_location}</div>
+          <div class="tm-material">${item.material}</div>
+          <div class="tm-qty" style="color:${color};">${item.quantity}</div>
+          <div style="height:3px;background:var(--bg-secondary);border-radius:2px;margin:3px 0;">
+            <div style="height:100%;width:${pct}%;background:${color};border-radius:2px;transition:width 0.4s ease;"></div>
+          </div>
+          <div class="tm-power">${item.power_range}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  grid.innerHTML = html;
+}
+
+function renderRecentEvents(events) {
+  const panel = document.getElementById('tmRecentEvents');
+  document.getElementById('tmEventCount').textContent = events.length;
+
+  if (!events.length) {
+    panel.innerHTML = '<div class="text-center text-muted py-4" style="font-size:0.82rem;">No events near this timestamp</div>';
+    return;
+  }
+
+  const typeInfo = {
+    receive:  { cls: 'tm-event-receive', icon: '&#x2B06;', label: 'Received' },
+    adjust:   { cls: 'tm-event-adjust',  icon: '&#x270F;', label: 'Adjusted' },
+    usage:    { cls: 'tm-event-usage',   icon: '&#x1F527;', label: 'Used' },
+    waste:    { cls: 'tm-event-waste',   icon: '&#x1F5D1;', label: 'Waste' },
+    sale:     { cls: 'tm-event-usage',   icon: '&#x1F6CD;', label: 'Sale' },
+  };
+
+  panel.innerHTML = events.map(ev => {
+    const info  = typeInfo[ev.type] || { cls: 'tm-event-adjust', icon: '&#x2022;', label: ev.type };
+    const sign  = ev.delta > 0 ? '+' : '';
+    const time  = new Date(ev.ts).toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'});
+    const note  = ev.note ? `<div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">${ev.note}</div>` : '';
+    return `<div class="border-bottom py-2 px-2">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="tm-event-pill ${info.cls}">${info.icon} ${info.label} ${sign}${ev.delta}</span>
+        <span style="font-size:0.78rem;font-weight:600;">${ev.drawer}</span>
+        <span style="font-size:0.72rem;color:var(--text-muted);">${ev.material}</span>
+        <span style="font-size:0.7rem;color:var(--text-muted);margin-left:auto;">${time}</span>
+      </div>
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:1px;">
+        &rarr; ${ev.qty_after} units after
+      </div>
+      ${note}
+    </div>`;
+  }).join('');
+}
+
+// ── Scrubber ─────────────────────────────────────────────────────────────────
+function onTMScrub(value) {
+  const earliest = tmEarliestDate.getTime();
+  const now      = Date.now();
+  const ts       = new Date(earliest + (value / 1000) * (now - earliest));
+  tmCurrentTs    = ts.toISOString();
+
+  // Live-update timestamp display without waiting for fetch
+  const isNow = parseInt(value) >= 999;
+  document.getElementById('tmTimestampBig').textContent = isNow ? 'NOW' : ts.toLocaleString();
+  document.getElementById('tmLiveIndicator').style.display = isNow ? '' : 'none';
+  document.getElementById('tmPastIndicator').style.display = isNow ? 'none' : '';
+  highlightActivityBar(tmCurrentTs);
+
+  clearTimeout(tmDebounceTimer);
+  tmDebounceTimer = setTimeout(() => loadSnapshot(tmCurrentTs), 100);
+}
+
+function onTMDatePick(dateStr) {
+  if (!dateStr) return;
+  const ts    = new Date(dateStr + 'T12:00:00');
+  tmCurrentTs = ts.toISOString();
+
+  // Update scrubber position
+  const earliest = tmEarliestDate.getTime();
+  const now      = Date.now();
+  const pct      = Math.min(1000, Math.max(0, ((ts.getTime() - earliest) / (now - earliest)) * 1000));
+  document.getElementById('tmScrubber').value   = pct;
+  document.getElementById('tmDatePicker').value = dateStr;
+
+  loadSnapshot(tmCurrentTs);
+}
+
+function stepTM(days) {
+  const current = new Date(tmCurrentTs);
+  current.setDate(current.getDate() + days);
+  const now = new Date();
+  if (current > now)          { resetTMToNow(); return; }
+  if (current < tmEarliestDate) current.setTime(tmEarliestDate.getTime());
+  onTMDatePick(current.toISOString().split('T')[0]);
+}
+
+// ── Play / Pause ─────────────────────────────────────────────────────────────
+function toggleTMPlay() {
+  tmPlaying = !tmPlaying;
+  const btn = document.getElementById('tmPlayBtn');
+  const ind = document.getElementById('tmPlayingIndicator');
+
+  if (tmPlaying) {
+    btn.textContent  = '&#x23F8; Pause';
+    btn.innerHTML    = '&#x23F8; Pause';
+    btn.className    = 'btn btn-sm btn-warning';
+    ind.style.display = '';
+    const speed = parseInt(document.getElementById('tmSpeed').value);
+    tmPlayInterval = setInterval(() => {
+      stepTM(1);
+      if (parseInt(document.getElementById('tmScrubber').value) >= 999) {
+        toggleTMPlay(); // Stop at present
+      }
+    }, speed);
+  } else {
+    btn.innerHTML    = '&#x25B6; Play';
+    btn.className    = 'btn btn-sm btn-primary';
+    ind.style.display = 'none';
+    clearInterval(tmPlayInterval);
+  }
+}
+
+function resetTMToNow() {
+  if (tmPlaying) toggleTMPlay();
+  document.getElementById('tmScrubber').value   = 1000;
+  document.getElementById('tmDatePicker').value = new Date().toISOString().split('T')[0];
+  tmCurrentTs = new Date().toISOString();
+  loadSnapshot(tmCurrentTs);
+}
+
+// ── Animated counter ─────────────────────────────────────────────────────────
+function animateCounter(id, target) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const start = parseInt(el.textContent.replace(/,/g, '')) || 0;
+  if (start === target) { el.textContent = target.toLocaleString(); return; }
+  const diff  = target - start;
+  const steps = 18;
+  let   step  = 0;
+  clearInterval(el._tmTimer);
+  el._tmTimer = setInterval(() => {
+    step++;
+    el.textContent = Math.round(start + diff * (step / steps)).toLocaleString();
+    if (step >= steps) clearInterval(el._tmTimer);
+  }, 18);
+}
+
+// ── Date picker setup ─────────────────────────────────────────────────────────
+function setupDatePicker() {
+  const picker = document.getElementById('tmDatePicker');
+  const today  = new Date().toISOString().split('T')[0];
+  picker.value = today;
+  picker.max   = today;
+  if (TM_EARLIEST) picker.min = TM_EARLIEST.split('T')[0];
+}
+</script>
+{% endblock %}

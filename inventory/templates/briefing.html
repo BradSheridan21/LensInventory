@@ -1,0 +1,604 @@
+{% extends "base.html" %}
+{% block title %}Morning Briefing — OptiLab News Network{% endblock %}
+
+{% block content %}
+<style>
+  .onn-container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  /* TV Frame */
+  .tv-frame {
+    background: #000;
+    border: 3px solid #1a2a4a;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0,80,255,0.2), 0 0 120px rgba(0,80,255,0.08);
+    position: relative;
+  }
+
+  /* Broadcast header */
+  .broadcast-header {
+    background: linear-gradient(135deg, #0a1628, #0d1f3c);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px solid #1e40af;
+  }
+
+  .station-name {
+    font-size: 1.4rem;
+    font-weight: 900;
+    color: #fff;
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px rgba(59,130,246,0.5);
+  }
+  .station-tagline {
+    color: #3b82f6;
+    font-size: 0.65rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+
+  .on-air-badge {
+    background: #dc2626;
+    color: #fff;
+    padding: 6px 16px;
+    border-radius: 4px;
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 3px;
+    animation: on-air-blink 1.5s infinite;
+  }
+  @keyframes on-air-blink {
+    0%,100%{opacity:1;} 50%{opacity:0.6;}
+  }
+
+  .broadcast-time {
+    text-align: right;
+    font-family: monospace;
+  }
+  .broadcast-time .time { color: #fff; font-size: 1.2rem; font-weight: 700; }
+  .broadcast-time .date { color: #64748b; font-size: 0.7rem; }
+
+  /* Main content area */
+  .broadcast-body {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 0;
+    min-height: 400px;
+  }
+
+  /* Anchor desk / main script */
+  .anchor-area {
+    background: #060d1a;
+    padding: 28px 32px;
+    border-right: 1px solid #1e293b;
+    position: relative;
+  }
+
+  /* Typewriter script display */
+  .script-display {
+    font-size: 1.05rem;
+    line-height: 1.9;
+    color: #e2e8f0;
+    min-height: 200px;
+    font-family: 'Georgia', serif;
+  }
+
+  .script-segment {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 3px solid transparent;
+    border-radius: 0 8px 8px 0;
+    transition: all 0.3s;
+  }
+  .script-segment.current {
+    border-left-color: #3b82f6;
+    background: rgba(59,130,246,0.05);
+    color: #fff;
+  }
+  .script-segment.done { color: #4a5568; border-left-color: #1e293b; }
+  .script-segment .segment-tag {
+    font-size: 0.65rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #3b82f6;
+    font-family: 'Inter', sans-serif;
+    margin-bottom: 4px;
+  }
+
+  /* Controls */
+  .broadcast-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .onn-btn {
+    padding: 8px 20px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.82rem;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: none;
+  }
+  .onn-btn.primary { background: #1d4ed8; color: #fff; }
+  .onn-btn.primary:hover { background: #2563eb; }
+  .onn-btn.danger { background: #dc2626; color: #fff; }
+  .onn-btn.danger:hover { background: #ef4444; }
+  .onn-btn.outline { background: transparent; border: 1px solid #334155; color: #94a3b8; }
+  .onn-btn.outline:hover { border-color: #3b82f6; color: #3b82f6; }
+
+  /* Speed selector */
+  .speed-select {
+    background: #0d1117;
+    border: 1px solid #334155;
+    color: #94a3b8;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  /* Sidebar stats */
+  .sidebar {
+    background: #080f1e;
+    padding: 20px;
+    overflow-y: auto;
+  }
+
+  .sidebar-section {
+    margin-bottom: 20px;
+  }
+  .sidebar-title {
+    font-size: 0.65rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #1e40af;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #1e293b;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 0.82rem;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+  }
+  .stat-row .label { color: #64748b; }
+  .stat-row .value { font-weight: 700; }
+
+  .alert-item {
+    background: rgba(220,38,38,0.1);
+    border: 1px solid rgba(220,38,38,0.2);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    font-size: 0.78rem;
+  }
+  .alert-item .alert-title { color: #f87171; font-weight: 600; margin-bottom: 2px; }
+  .alert-item .alert-body { color: #94a3b8; }
+
+  /* Breaking news banner */
+  .breaking-banner {
+    background: linear-gradient(90deg, #dc2626, #b91c1c);
+    padding: 8px 20px;
+    display: none;
+    align-items: center;
+    gap: 12px;
+  }
+  .breaking-banner.show { display: flex; }
+  .breaking-label {
+    background: #fff;
+    color: #dc2626;
+    padding: 2px 10px;
+    border-radius: 3px;
+    font-weight: 900;
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    white-space: nowrap;
+  }
+  .breaking-text { color: #fff; font-size: 0.85rem; font-weight: 500; }
+
+  /* Chyron (lower third) */
+  .chyron {
+    background: linear-gradient(90deg, #1d4ed8 0%, #1e40af 30%, transparent 100%);
+    padding: 8px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .chyron-main { color: #fff; font-weight: 700; font-size: 0.95rem; }
+  .chyron-sub { color: #93c5fd; font-size: 0.72rem; letter-spacing: 1px; }
+
+  /* Ticker tape */
+  .ticker-wrap {
+    background: #1e40af;
+    overflow: hidden;
+    position: relative;
+    height: 32px;
+    display: flex;
+    align-items: center;
+  }
+  .ticker-label {
+    background: #dc2626;
+    color: #fff;
+    padding: 0 12px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    font-weight: 800;
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    white-space: nowrap;
+    z-index: 2;
+    flex-shrink: 0;
+  }
+  .ticker-content {
+    color: #fff;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    animation: ticker-scroll 40s linear infinite;
+    font-weight: 500;
+  }
+  @keyframes ticker-scroll {
+    0% { transform: translateX(100vw); }
+    100% { transform: translateX(-200%); }
+  }
+
+  /* Reading progress bar */
+  #readProgress {
+    height: 3px;
+    background: #1d4ed8;
+    width: 0%;
+    transition: width 0.3s;
+    position: absolute;
+    bottom: 0; left: 0;
+  }
+
+  /* Voice indicator */
+  #voiceIndicator {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: #3b82f6;
+  }
+  .voice-dot {
+    width: 8px; height: 8px;
+    background: #3b82f6; border-radius: 50%;
+    animation: pulse-dot 0.6s infinite alternate;
+  }
+  @keyframes pulse-dot { from{opacity:1;transform:scale(1);} to{opacity:0.3;transform:scale(0.8);} }
+</style>
+
+<div class="onn-container">
+  <!-- TV Frame -->
+  <div class="tv-frame">
+
+    <!-- Broadcast Header -->
+    <div class="broadcast-header">
+      <div>
+        <div class="station-name">&#x1F4FA; ONN</div>
+        <div class="station-tagline">OptiLab News Network</div>
+      </div>
+      <div class="on-air-badge">&#x25CF; ON AIR</div>
+      <div class="broadcast-time">
+        <div class="time" id="broadcastTime">--:--:--</div>
+        <div class="date" id="broadcastDate">Loading...</div>
+      </div>
+    </div>
+
+    <!-- Breaking News Banner -->
+    <div class="breaking-banner" id="breakingBanner">
+      <div class="breaking-label">BREAKING</div>
+      <div class="breaking-text" id="breakingText">Critical stock shortage detected in lab</div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="broadcast-body">
+
+      <!-- Anchor/Script Area -->
+      <div class="anchor-area">
+        <div id="readProgress"></div>
+
+        <div class="broadcast-controls">
+          <button class="onn-btn primary" id="readBtn" onclick="startReading()">&#x25B6; READ BRIEFING</button>
+          <button class="onn-btn danger" id="stopBtn" onclick="stopReading()" style="display:none;">&#x23F9; STOP</button>
+          <select class="speed-select" id="speedSelect">
+            <option value="0.7">0.7x Slow</option>
+            <option value="1.0" selected>1.0x Normal</option>
+            <option value="1.25">1.25x Fast</option>
+            <option value="1.5">1.5x Very Fast</option>
+          </select>
+          <button class="onn-btn outline" onclick="generateBriefing()">&#x21BB; REGENERATE</button>
+          <div id="voiceIndicator">
+            <div class="voice-dot"></div>
+            <span>Reading...</span>
+          </div>
+        </div>
+
+        <div class="script-display" id="scriptDisplay">
+          <div style="text-align:center;padding:40px;color:#334155;">
+            <div style="font-size:2rem;margin-bottom:12px;">&#x1F4F0;</div>
+            <div style="color:#64748b;">Generating your morning briefing...</div>
+          </div>
+        </div>
+
+        <!-- Chyron -->
+        <div class="chyron" id="chyron">
+          <div class="chyron-main" id="chyronMain">OPTILAB NEWS NETWORK</div>
+          <div class="chyron-sub" id="chyronSub">Your daily inventory intelligence report</div>
+        </div>
+      </div>
+
+      <!-- Sidebar -->
+      <div class="sidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-title">&#x1F4CA; KEY METRICS</div>
+          <div id="keyMetrics">
+            <div class="stat-row"><span class="label">Total SKUs</span><span class="value" id="m-total">—</span></div>
+            <div class="stat-row"><span class="label">Total Units</span><span class="value" id="m-units">—</span></div>
+            <div class="stat-row"><span class="label">Low Stock</span><span class="value" style="color:#fbbf24;" id="m-low">—</span></div>
+            <div class="stat-row"><span class="label">Out of Stock</span><span class="value" style="color:#f87171;" id="m-out">—</span></div>
+            <div class="stat-row"><span class="label">Active Jobs</span><span class="value" style="color:#34d399;" id="m-jobs">—</span></div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">&#x26A0; ALERTS</div>
+          <div id="alertList">
+            <div style="color:#334155;font-size:0.78rem;">Loading alerts...</div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-title">&#x1F4CC; QUICK LINKS</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <a href="/low-stock" style="color:#3b82f6;font-size:0.78rem;text-decoration:none;">&#x2192; View Low Stock Report</a>
+            <a href="/purchase-orders/suggested" style="color:#3b82f6;font-size:0.78rem;text-decoration:none;">&#x2192; Suggested Orders</a>
+            <a href="/forecast" style="color:#3b82f6;font-size:0.78rem;text-decoration:none;">&#x2192; 60-Day Forecast</a>
+            <a href="/jobs" style="color:#3b82f6;font-size:0.78rem;text-decoration:none;">&#x2192; Job Queue</a>
+            <a href="/shift-log/today" style="color:#3b82f6;font-size:0.78rem;text-decoration:none;">&#x2192; Today's Shift Log</a>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Ticker Tape -->
+    <div class="ticker-wrap">
+      <div class="ticker-label">LIVE</div>
+      <div class="ticker-content" id="tickerContent">
+        Loading inventory data... &nbsp;&nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;&nbsp; Please stand by...
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer note -->
+  <div style="text-align:center;margin-top:12px;font-size:0.72rem;color:#334155;">
+    Briefing auto-generated from live inventory data &bull; Refreshes every morning &bull; Web Speech API required for audio
+  </div>
+</div>
+
+<script>
+let speechUtterance = null;
+let isSpeaking = false;
+let scriptSegments = [];
+let currentSegment = 0;
+
+// Clock
+function updateClock() {
+  const now = new Date();
+  document.getElementById('broadcastTime').textContent = now.toLocaleTimeString();
+  document.getElementById('broadcastDate').textContent = now.toLocaleDateString('en-US', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Generate briefing from API data
+async function generateBriefing() {
+  document.getElementById('scriptDisplay').innerHTML = `
+    <div style="text-align:center;padding:40px;color:#334155;">
+      <div style="font-size:1.5rem;margin-bottom:8px;animation:spin 1s linear infinite;display:inline-block;">&#x21BB;</div>
+      <div style="color:#64748b;">Gathering intelligence...</div>
+    </div>
+  `;
+
+  try {
+    const [lensResp, jobsResp] = await Promise.all([
+      fetch('/api/lenses'),
+      fetch('/api/war-room-status').catch(() => ({ json: () => ({}) }))
+    ]);
+
+    const lenses = await lensResp.json();
+    const warRoom = await jobsResp.json().catch(() => ({}));
+
+    const allLenses = Array.isArray(lenses) ? lenses : (lenses.lenses || []);
+    const outOfStock = allLenses.filter(l => l.quantity === 0);
+    const lowStock = allLenses.filter(l => l.quantity > 0 && l.quantity <= (l.reorder_point || 5));
+    const totalUnits = allLenses.reduce((s,l) => s + (l.quantity || 0), 0);
+    const healthPct = Math.round(((allLenses.length - outOfStock.length - lowStock.length) / Math.max(1, allLenses.length)) * 100);
+
+    // Update sidebar
+    document.getElementById('m-total').textContent = allLenses.length;
+    document.getElementById('m-units').textContent = totalUnits.toLocaleString();
+    document.getElementById('m-low').textContent = lowStock.length;
+    document.getElementById('m-out').textContent = outOfStock.length;
+    document.getElementById('m-jobs').textContent = warRoom.rush_jobs || '—';
+
+    // Update alerts sidebar
+    const alerts = [
+      ...outOfStock.slice(0,3).map(l => ({ title: 'OUT OF STOCK', body: `${l.material} (${l.drawer_location || '?'})` })),
+      ...lowStock.slice(0,3).map(l => ({ title: 'LOW STOCK', body: `${l.material} — ${l.quantity} units remaining` })),
+    ];
+    document.getElementById('alertList').innerHTML = alerts.length
+      ? alerts.map(a => `<div class="alert-item"><div class="alert-title">&#x26A0; ${a.title}</div><div class="alert-body">${a.body}</div></div>`).join('')
+      : '<div style="color:#22c55e;font-size:0.78rem;">&#x2713; No active alerts</div>';
+
+    // Breaking news
+    if (outOfStock.length > 0) {
+      document.getElementById('breakingBanner').classList.add('show');
+      document.getElementById('breakingText').textContent =
+        `${outOfStock.length} lens type${outOfStock.length>1?'s':''} currently OUT OF STOCK — Immediate action required`;
+    }
+
+    // Ticker content
+    const tickerItems = [
+      `Total inventory: ${totalUnits.toLocaleString()} units across ${allLenses.length} SKUs`,
+      ...outOfStock.map(l => `CRITICAL: ${l.material} (${l.drawer_location||'?'}) — OUT OF STOCK`),
+      ...lowStock.slice(0,5).map(l => `LOW STOCK: ${l.material} — ${l.quantity} units remaining`),
+      `Inventory health score: ${healthPct}%`,
+      `Active job queue: ${warRoom.rush_jobs || 0} rush jobs`,
+    ];
+    document.getElementById('tickerContent').textContent =
+      tickerItems.join('   \u25CF   ') + '   \u25CF   ';
+
+    // Build script segments
+    const today = new Date().toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'});
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+    scriptSegments = [
+      {
+        tag: 'OPENING',
+        text: `${greeting}, and welcome to the OptiLab News Network. I'm your inventory briefing system, and today is ${today}. Here is your complete lab intelligence report for the day.`
+      },
+      {
+        tag: 'INVENTORY STATUS',
+        text: `Your lab currently holds ${totalUnits.toLocaleString()} lens units across ${allLenses.length} distinct SKUs. ` +
+          (outOfStock.length === 0 && lowStock.length === 0
+            ? `All inventory levels are nominal. No shortages have been detected. Inventory health is at ${healthPct} percent — an excellent position.`
+            : `Inventory health is currently at ${healthPct} percent. ` +
+              (outOfStock.length > 0 ? `CRITICAL ALERT: ${outOfStock.length} lens type${outOfStock.length>1?' are':' is'} completely out of stock. ` : '') +
+              (lowStock.length > 0 ? `Additionally, ${lowStock.length} lens type${lowStock.length>1?' are':' is'} running low. ` : '') +
+              `Immediate procurement action is advised.`)
+      },
+      ...(outOfStock.length > 0 ? [{
+        tag: 'CRITICAL SHORTAGES',
+        text: `Breaking inventory news: The following lens types have zero units remaining and require urgent restocking. ` +
+          outOfStock.slice(0, 5).map(l => `${l.material} at drawer location ${l.drawer_location || 'unassigned'}`).join(', ') +
+          (outOfStock.length > 5 ? `, and ${outOfStock.length - 5} additional types` : '') + `. All technicians should be notified immediately.`
+      }] : []),
+      ...(lowStock.length > 0 ? [{
+        tag: 'LOW STOCK ADVISORY',
+        text: `A low stock advisory is in effect for ${lowStock.length} lens type${lowStock.length>1?'s':''}. ` +
+          `The most critical items include: ` +
+          lowStock.slice(0, 4).map(l => `${l.material} with ${l.quantity} units remaining`).join(', ') +
+          `. Purchase orders should be submitted to avoid future stockouts.`
+      }] : []),
+      {
+        tag: 'RECOMMENDATIONS',
+        text: `Based on current inventory levels, our analysis recommends the following actions for today: ` +
+          (outOfStock.length > 0 ? `First, create emergency purchase orders for out-of-stock items immediately. ` : '') +
+          (lowStock.length > 0 ? `Submit regular purchase orders for low-stock items within the next twenty-four hours. ` : '') +
+          (outOfStock.length === 0 && lowStock.length === 0 ? `Continue regular monitoring. Consider running the sixty-day forecast to identify future needs. ` : '') +
+          `Review the job queue for any prescriptions that may be affected by current stock levels.`
+      },
+      {
+        tag: 'CLOSING',
+        text: `That concludes your OptiLab morning briefing. For detailed reports, visit the analytics dashboard, inventory forecast, or consult the Oracle AI system. Have a productive shift, and as always — keep those lenses moving. This has been OptiLab News Network.`
+      }
+    ];
+
+    renderScript();
+    updateChyron(scriptSegments[0]);
+
+  } catch(e) {
+    document.getElementById('scriptDisplay').innerHTML = `
+      <div style="color:#f87171;padding:20px;">Error generating briefing: ${e.message}</div>
+    `;
+  }
+}
+
+function renderScript() {
+  const display = document.getElementById('scriptDisplay');
+  display.innerHTML = scriptSegments.map((seg, i) => `
+    <div class="script-segment ${i === currentSegment ? 'current' : i < currentSegment ? 'done' : ''}" id="seg-${i}">
+      <div class="segment-tag">${seg.tag}</div>
+      ${seg.text}
+    </div>
+  `).join('');
+}
+
+function updateChyron(segment) {
+  if (!segment) return;
+  document.getElementById('chyronMain').textContent = segment.tag;
+  document.getElementById('chyronSub').textContent = 'OptiLab News Network — Live Inventory Intelligence';
+}
+
+function startReading() {
+  if (!('speechSynthesis' in window)) {
+    alert('Web Speech API not supported in this browser. Try Chrome or Edge.');
+    return;
+  }
+
+  stopReading();
+  document.getElementById('readBtn').style.display = 'none';
+  document.getElementById('stopBtn').style.display = '';
+  document.getElementById('voiceIndicator').style.display = 'flex';
+
+  const speed = parseFloat(document.getElementById('speedSelect').value);
+  currentSegment = 0;
+  readSegment(currentSegment, speed);
+}
+
+function readSegment(index, speed) {
+  if (index >= scriptSegments.length) {
+    stopReading();
+    return;
+  }
+
+  currentSegment = index;
+  renderScript();
+  updateChyron(scriptSegments[index]);
+
+  // Update progress bar
+  document.getElementById('readProgress').style.width =
+    ((index / scriptSegments.length) * 100) + '%';
+
+  // Scroll to current segment
+  const seg = document.getElementById(`seg-${index}`);
+  if (seg) seg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  const utterance = new SpeechSynthesisUtterance(scriptSegments[index].text);
+  utterance.rate = speed;
+  utterance.pitch = 1.0;
+  utterance.volume = 1.0;
+
+  // Try to use a good voice
+  const voices = speechSynthesis.getVoices();
+  const preferred = voices.find(v => v.name.includes('David') || v.name.includes('Google UK') || v.name.includes('Daniel'));
+  if (preferred) utterance.voice = preferred;
+
+  utterance.onend = () => readSegment(index + 1, speed);
+  utterance.onerror = () => readSegment(index + 1, speed);
+
+  speechUtterance = utterance;
+  speechSynthesis.speak(utterance);
+  isSpeaking = true;
+}
+
+function stopReading() {
+  if (speechSynthesis) speechSynthesis.cancel();
+  isSpeaking = false;
+  document.getElementById('readBtn').style.display = '';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('voiceIndicator').style.display = 'none';
+  document.getElementById('readProgress').style.width = '0%';
+}
+
+// Initialize
+generateBriefing();
+</script>
+{% endblock %}

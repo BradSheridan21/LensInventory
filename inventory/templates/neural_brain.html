@@ -1,0 +1,1009 @@
+{% extends "base.html" %}
+{% block title %}Neural Brain — Demand Predictor{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.15.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+.neural-page {
+  background: linear-gradient(135deg, #050510 0%, #0a0520 50%, #050510 100%);
+  min-height: 100vh;
+  color: #e0e0ff;
+  font-family: 'Inter', sans-serif;
+}
+
+.neural-header {
+  text-align: center;
+  padding: 40px 20px 20px;
+}
+
+.neural-title {
+  font-size: 48px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #7c3aed, #4f46e5, #06b6d4);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 8px;
+}
+
+.neural-subtitle {
+  color: #6366f1;
+  font-size: 14px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+/* BRAIN VISUALIZATION */
+.brain-container {
+  display: flex;
+  justify-content: center;
+  margin: 20px 0;
+}
+
+.neural-network-viz {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 20px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 20px;
+  backdrop-filter: blur(10px);
+  overflow-x: auto;
+  max-width: 900px;
+  width: 100%;
+}
+
+.nn-layer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 60px;
+  position: relative;
+}
+
+.nn-layer-label {
+  font-size: 9px;
+  color: #6366f1;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 5px;
+  text-align: center;
+}
+
+.nn-node {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(99, 102, 241, 0.2);
+  border: 1.5px solid rgba(99, 102, 241, 0.5);
+  position: relative;
+  transition: all 0.3s;
+}
+
+.nn-node.active {
+  background: rgba(99, 102, 241, 0.6);
+  border-color: #6366f1;
+  box-shadow: 0 0 10px rgba(99, 102, 241, 0.8);
+}
+
+.nn-node.output-node {
+  background: rgba(6, 182, 212, 0.3);
+  border-color: #06b6d4;
+}
+
+.nn-node.output-node.active {
+  box-shadow: 0 0 15px rgba(6, 182, 212, 0.8);
+}
+
+.nn-connections {
+  width: 40px;
+  height: 200px;
+  position: relative;
+  overflow: visible;
+}
+
+.nn-connections svg {
+  position: absolute;
+  overflow: visible;
+}
+
+/* CONTROL PANEL */
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  padding: 0 20px 20px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.neural-card {
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 16px;
+  padding: 20px;
+  backdrop-filter: blur(5px);
+}
+
+.neural-card-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #6366f1;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* STATUS DISPLAY */
+.status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.stat-box {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid rgba(99,102,241,0.2);
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+
+.stat-box .stat-val {
+  font-size: 22px;
+  font-weight: 700;
+  color: #a5b4fc;
+}
+
+.stat-box .stat-lbl {
+  font-size: 10px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 2px;
+}
+
+/* TRAINING CONTROLS */
+.train-btn {
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: all 0.3s;
+  margin-bottom: 10px;
+}
+
+.train-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 30px rgba(99, 102, 241, 0.4);
+}
+
+.train-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.train-btn.training {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  animation: training-pulse 1s infinite;
+}
+
+@keyframes training-pulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(220, 38, 38, 0.4); }
+  50% { box-shadow: 0 0 30px rgba(220, 38, 38, 0.8); }
+}
+
+.hyperparams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+.hyperparam-group label {
+  font-size: 10px;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.hyperparam-group input, .hyperparam-group select {
+  width: 100%;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(99,102,241,0.3);
+  border-radius: 6px;
+  color: #e0e0ff;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+/* PROGRESS BAR */
+.progress-container {
+  margin: 10px 0;
+}
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+.progress-bar {
+  height: 6px;
+  background: rgba(0,0,0,0.5);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4f46e5, #06b6d4);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+  width: 0%;
+}
+
+/* TRAINING LOG */
+.training-log {
+  height: 120px;
+  overflow-y: auto;
+  background: rgba(0,0,0,0.4);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  color: #4ade80;
+}
+
+.training-log::-webkit-scrollbar { width: 4px; }
+.training-log::-webkit-scrollbar-track { background: transparent; }
+.training-log::-webkit-scrollbar-thumb { background: #4f46e5; border-radius: 2px; }
+
+.log-line {
+  line-height: 1.6;
+}
+
+.log-line.error { color: #f87171; }
+.log-line.info { color: #60a5fa; }
+.log-line.success { color: #4ade80; }
+.log-line.warn { color: #fbbf24; }
+
+/* PREDICTIONS TABLE */
+.predictions-container {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.prediction-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(99,102,241,0.1);
+  font-size: 12px;
+  transition: background 0.2s;
+}
+
+.prediction-row:hover { background: rgba(99,102,241,0.05); }
+
+.pred-material { color: #a5b4fc; font-weight: 600; }
+.pred-drawer {
+  background: rgba(99,102,241,0.2);
+  padding: 2px 8px;
+  border-radius: 4px;
+  color: #6366f1;
+  font-size: 11px;
+}
+
+.pred-forecast {
+  font-weight: 700;
+  color: #06b6d4;
+}
+
+.pred-confidence {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: #666;
+}
+
+.confidence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.pred-action {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.pred-action.reorder { background: rgba(239,68,68,0.2); color: #f87171; }
+.pred-action.watch { background: rgba(251,191,36,0.2); color: #fbbf24; }
+.pred-action.ok { background: rgba(74,222,128,0.2); color: #4ade80; }
+
+/* ACCURACY DISPLAY */
+.accuracy-display {
+  text-align: center;
+  padding: 20px;
+}
+
+.accuracy-number {
+  font-size: 56px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #06b6d4, #4f46e5);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.accuracy-label {
+  color: #6366f1;
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* EPOCH ANIMATION */
+.epoch-flash {
+  animation: epoch-flash 0.3s ease;
+}
+
+@keyframes epoch-flash {
+  0% { background: rgba(99,102,241,0.3); }
+  100% { background: transparent; }
+}
+
+/* MODEL ARCHITECTURE DISPLAY */
+.arch-display {
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  color: #4ade80;
+  background: rgba(0,0,0,0.4);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 15px;
+}
+
+.arch-layer {
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(74,222,128,0.1);
+  display: flex;
+  justify-content: space-between;
+}
+
+.arch-layer-name { color: #a5b4fc; }
+.arch-layer-shape { color: #4ade80; }
+.arch-layer-params { color: #6b7280; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="neural-page">
+  <div class="neural-header">
+    <div class="neural-title">&#x1F9E0; NEURAL BRAIN</div>
+    <div class="neural-subtitle">Real-time in-browser demand prediction engine</div>
+    <div style="margin-top:10px;color:#4b5563;font-size:12px">
+      TensorFlow.js &bull; Trained entirely in your browser &bull; Zero server-side ML
+    </div>
+  </div>
+
+  <!-- NEURAL NETWORK VISUALIZATION -->
+  <div class="brain-container">
+    <div class="neural-network-viz" id="nnViz">
+      <div style="text-align:center;width:100%;color:#4b5563;padding:20px">
+        Loading neural network architecture...
+      </div>
+    </div>
+  </div>
+
+  <div class="control-grid">
+    <!-- LEFT: TRAINING CONTROL -->
+    <div class="neural-card">
+      <div class="neural-card-title">&#x2699; Training Configuration</div>
+
+      <div class="arch-display" id="archDisplay">
+        <div style="color:#6b7280;margin-bottom:8px">// Model architecture will appear here</div>
+      </div>
+
+      <div class="hyperparams">
+        <div class="hyperparam-group">
+          <label>Epochs</label>
+          <input type="number" id="epochsInput" value="100" min="10" max="500" step="10">
+        </div>
+        <div class="hyperparam-group">
+          <label>Learning Rate</label>
+          <select id="lrSelect">
+            <option value="0.001" selected>0.001</option>
+            <option value="0.01">0.01</option>
+            <option value="0.0001">0.0001</option>
+          </select>
+        </div>
+        <div class="hyperparam-group">
+          <label>Batch Size</label>
+          <input type="number" id="batchInput" value="32" min="8" max="128" step="8">
+        </div>
+        <div class="hyperparam-group">
+          <label>Optimizer</label>
+          <select id="optimSelect">
+            <option value="adam" selected>Adam</option>
+            <option value="sgd">SGD</option>
+            <option value="rmsprop">RMSprop</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="train-btn" id="trainBtn" onclick="startTraining()">
+        &#x25B6; TRAIN NEURAL NETWORK
+      </button>
+      <button class="train-btn" id="stopBtn" onclick="stopTraining()" style="background:linear-gradient(135deg,#dc2626,#991b1b);display:none">
+        &#x25A0; STOP TRAINING
+      </button>
+
+      <div class="progress-container">
+        <div class="progress-label">
+          <span>Epoch <span id="currentEpoch">0</span> / <span id="totalEpochs">100</span></span>
+          <span id="epochPct">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+
+      <div class="training-log" id="trainingLog">
+        <div class="log-line info">// Neural Brain initialized. Ready to train.</div>
+        <div class="log-line info">// Click TRAIN to begin learning from your inventory data.</div>
+      </div>
+    </div>
+
+    <!-- MIDDLE: STATS + LOSS CHART -->
+    <div class="neural-card">
+      <div class="neural-card-title">&#x1F4C9; Training Metrics</div>
+
+      <div class="status-grid">
+        <div class="stat-box">
+          <div class="stat-val" id="statLoss">--</div>
+          <div class="stat-lbl">Train Loss</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="statValLoss">--</div>
+          <div class="stat-lbl">Val Loss</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="statSamples">--</div>
+          <div class="stat-lbl">Samples</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="statStatus">IDLE</div>
+          <div class="stat-lbl">Status</div>
+        </div>
+      </div>
+
+      <canvas id="lossChart" height="180"></canvas>
+
+      <div class="accuracy-display" id="accuracyDisplay" style="display:none">
+        <div class="accuracy-number" id="accuracyNum">--</div>
+        <div class="accuracy-label">Model Accuracy (R&sup2;)</div>
+        <div style="color:#6b7280;font-size:11px;margin-top:5px" id="accuracyDesc">--</div>
+      </div>
+    </div>
+
+    <!-- RIGHT: PREDICTIONS -->
+    <div class="neural-card" style="grid-column: span 1">
+      <div class="neural-card-title">&#x1F52E; 7-Day Demand Predictions</div>
+      <div style="font-size:11px;color:#6b7280;margin-bottom:12px">
+        Train the model to generate AI predictions for each lens
+      </div>
+      <div class="predictions-container" id="predictionsContainer">
+        <div style="text-align:center;padding:40px;color:#4b5563">
+          <div style="font-size:32px;margin-bottom:10px">&#x1F9E0;</div>
+          <div>Train the neural network to see predictions</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let model = null;
+let trainingData = null;
+let isTraining = false;
+let shouldStop = false;
+let lossHistory = [];
+let valLossHistory = [];
+let lossChart = null;
+let normStats = { mean: 0, std: 1 };
+
+// Initialize Chart.js loss chart
+function initLossChart() {
+  const ctx = document.getElementById('lossChart').getContext('2d');
+  lossChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Train Loss',
+          data: [],
+          borderColor: '#4f46e5',
+          backgroundColor: 'rgba(79,70,229,0.1)',
+          borderWidth: 2,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+        },
+        {
+          label: 'Val Loss',
+          data: [],
+          borderColor: '#06b6d4',
+          backgroundColor: 'rgba(6,182,212,0.05)',
+          borderWidth: 2,
+          fill: false,
+          tension: 0.4,
+          pointRadius: 0,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: {
+        legend: {
+          labels: { color: '#6366f1', font: { size: 11 } }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(99,102,241,0.1)' },
+          ticks: { color: '#4b5563', font: { size: 10 }, maxTicksLimit: 8 }
+        },
+        y: {
+          grid: { color: 'rgba(99,102,241,0.1)' },
+          ticks: { color: '#4b5563', font: { size: 10 } },
+          title: { display: true, text: 'MSE Loss', color: '#6366f1', font: { size: 10 } }
+        }
+      }
+    }
+  });
+}
+
+// Log message
+function log(msg, type) {
+  type = type || 'info';
+  const logEl = document.getElementById('trainingLog');
+  const div = document.createElement('div');
+  div.className = 'log-line ' + type;
+  const time = new Date().toLocaleTimeString('en-US', {hour12: false});
+  div.textContent = '[' + time + '] ' + msg;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+
+  // Keep last 50 lines
+  while (logEl.children.length > 50) {
+    logEl.removeChild(logEl.firstChild);
+  }
+}
+
+// Build neural network visualization
+function buildNNViz(inputSize, hiddenSizes, outputSize) {
+  const layers = [
+    { name: 'Input', nodes: Math.min(inputSize, 14), actual: inputSize }
+  ];
+  hiddenSizes.forEach(function(n, i) {
+    layers.push({ name: 'Hidden ' + (i + 1), nodes: Math.min(n, 12), actual: n });
+  });
+  layers.push({ name: 'Output', nodes: outputSize, actual: outputSize });
+
+  const viz = document.getElementById('nnViz');
+  viz.innerHTML = '';
+
+  layers.forEach(function(layer, li) {
+    // Connection lines
+    if (li > 0) {
+      const connDiv = document.createElement('div');
+      connDiv.style.cssText = 'display:flex;align-items:center;flex:1;min-width:30px;';
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.style.cssText = 'width:100%;height:200px;overflow:visible;';
+
+      const prevLayer = layers[li - 1];
+      const numLines = Math.min(prevLayer.nodes * layer.nodes, 20);
+      for (let i = 0; i < numLines; i++) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        const fromY = ((i % prevLayer.nodes) / Math.max(prevLayer.nodes - 1, 1)) * 180 + 10;
+        const toY = (Math.floor(i / prevLayer.nodes) / Math.max(layer.nodes - 1, 1)) * 180 + 10;
+        line.setAttribute('x1', '0');
+        line.setAttribute('y1', fromY);
+        line.setAttribute('x2', '100%');
+        line.setAttribute('y2', toY);
+        line.setAttribute('stroke', 'rgba(99,102,241,0.15)');
+        line.setAttribute('stroke-width', '0.8');
+        svg.appendChild(line);
+      }
+
+      connDiv.appendChild(svg);
+      viz.appendChild(connDiv);
+    }
+
+    // Layer div
+    const layerDiv = document.createElement('div');
+    layerDiv.className = 'nn-layer';
+    layerDiv.id = 'nn-layer-' + li;
+
+    const label = document.createElement('div');
+    label.className = 'nn-layer-label';
+    label.textContent = layer.name;
+    layerDiv.appendChild(label);
+
+    for (let n = 0; n < layer.nodes; n++) {
+      const node = document.createElement('div');
+      node.className = 'nn-node' + (li === layers.length - 1 ? ' output-node' : '');
+      node.id = 'nn-node-' + li + '-' + n;
+      layerDiv.appendChild(node);
+    }
+
+    if (layer.actual > layer.nodes) {
+      const more = document.createElement('div');
+      more.style.cssText = 'font-size:10px;color:#4b5563;text-align:center;margin-top:4px';
+      more.textContent = '+' + (layer.actual - layer.nodes) + ' more';
+      layerDiv.appendChild(more);
+    }
+
+    viz.appendChild(layerDiv);
+  });
+}
+
+// Animate neural network during training
+function animateNN() {
+  if (!isTraining) return;
+
+  document.querySelectorAll('.nn-node').forEach(function(node) {
+    if (Math.random() > 0.6) {
+      node.classList.add('active');
+    } else {
+      node.classList.remove('active');
+    }
+  });
+
+  setTimeout(animateNN, 200);
+}
+
+// Normalize data
+function normalize(data) {
+  const flat = data.reduce(function(acc, row) { return acc.concat(row); }, []);
+  const mean = flat.reduce(function(a, b) { return a + b; }, 0) / flat.length;
+  const variance = flat.reduce(function(a, b) { return a + Math.pow(b - mean, 2); }, 0) / flat.length;
+  const std = Math.sqrt(variance) || 1;
+  normStats = { mean: mean, std: std };
+  return data.map(function(row) {
+    return row.map(function(v) { return (v - mean) / std; });
+  });
+}
+
+// Build model
+function buildModel(inputSize, lr, optimizer) {
+  const m = tf.sequential();
+
+  m.add(tf.layers.dense({
+    units: 64,
+    activation: 'relu',
+    inputShape: [inputSize],
+    kernelInitializer: 'glorotUniform',
+    kernelRegularizer: tf.regularizers.l2({ l2: 0.001 })
+  }));
+
+  m.add(tf.layers.dropout({ rate: 0.2 }));
+
+  m.add(tf.layers.dense({
+    units: 32,
+    activation: 'relu',
+  }));
+
+  m.add(tf.layers.dropout({ rate: 0.1 }));
+
+  m.add(tf.layers.dense({
+    units: 16,
+    activation: 'relu',
+  }));
+
+  m.add(tf.layers.dense({
+    units: 1,
+    activation: 'relu',
+  }));
+
+  const opts = { adam: tf.train.adam, sgd: tf.train.sgd, rmsprop: tf.train.rmsprop };
+  const optFn = opts[optimizer] || tf.train.adam;
+
+  m.compile({
+    optimizer: optFn(parseFloat(lr)),
+    loss: 'meanSquaredError',
+    metrics: ['mse']
+  });
+
+  return m;
+}
+
+// Display model architecture
+function displayArchitecture(m) {
+  const archEl = document.getElementById('archDisplay');
+  const layers = m.layers;
+  let totalParams = 0;
+
+  archEl.innerHTML = layers.map(function(layer) {
+    const shape = layer.outputShape;
+    const params = layer.countParams();
+    totalParams += params;
+    return '<div class="arch-layer">' +
+      '<span class="arch-layer-name">' + layer.name + '</span>' +
+      '<span class="arch-layer-shape">' + JSON.stringify(shape) + '</span>' +
+      '<span class="arch-layer-params">' + params.toLocaleString() + ' params</span>' +
+      '</div>';
+  }).join('') + '<div style="margin-top:8px;color:#a5b4fc;font-weight:bold">Total: ' + totalParams.toLocaleString() + ' parameters</div>';
+}
+
+async function startTraining() {
+  if (isTraining) return;
+
+  const epochs = parseInt(document.getElementById('epochsInput').value);
+  const lr = document.getElementById('lrSelect').value;
+  const batchSize = parseInt(document.getElementById('batchInput').value);
+  const optimizer = document.getElementById('optimSelect').value;
+
+  document.getElementById('trainBtn').style.display = 'none';
+  document.getElementById('stopBtn').style.display = 'block';
+  document.getElementById('statStatus').textContent = 'LOADING';
+
+  log('Fetching training data from inventory...', 'info');
+
+  try {
+    // Fetch data
+    const resp = await fetch('/api/neural-brain/training-data');
+    const data = await resp.json();
+    trainingData = data;
+
+    document.getElementById('statSamples').textContent = data.meta.total_samples;
+    document.getElementById('totalEpochs').textContent = epochs;
+
+    log('Loaded ' + data.meta.total_samples + ' training samples from ' + data.meta.total_lenses + ' lens SKUs', 'success');
+    log('Window: ' + data.meta.window_size + ' days -> Forecast: ' + data.meta.forecast_days + ' days', 'info');
+
+    if (data.training_samples.length < 5) {
+      log('Not enough training data (need more transaction history). Using synthetic augmentation...', 'warn');
+      const augmented = [];
+      for (let i = 0; i < 200; i++) {
+        const base = data.prediction_inputs[i % data.prediction_inputs.length];
+        const features = base.features.map(function(f) { return Math.max(0, f + (Math.random() - 0.5) * 0.5); });
+        const label = features.reduce(function(a, b) { return a + b; }, 0) / features.length * 1.5;
+        augmented.push({ features: features, label: label });
+      }
+      data.training_samples = augmented;
+    }
+
+    // Prepare tensors
+    const features = data.training_samples.map(function(s) { return s.features; });
+    const labels = data.training_samples.map(function(s) { return [s.label]; });
+
+    const normalizedFeatures = normalize(features);
+
+    // Split 80/20 train/val
+    const splitIdx = Math.floor(normalizedFeatures.length * 0.8);
+    const trainX = tf.tensor2d(normalizedFeatures.slice(0, splitIdx));
+    const trainY = tf.tensor2d(labels.slice(0, splitIdx));
+    const valX = tf.tensor2d(normalizedFeatures.slice(splitIdx));
+    const valY = tf.tensor2d(labels.slice(splitIdx));
+
+    log('Training set: ' + splitIdx + ' samples | Validation: ' + (normalizedFeatures.length - splitIdx) + ' samples', 'info');
+
+    // Build model
+    model = buildModel(14, lr, optimizer);
+    displayArchitecture(model);
+    buildNNViz(14, [64, 32, 16], 1);
+
+    log('Model built: 14 -> 64 -> 32 -> 16 -> 1 (ReLU activations, ' + optimizer + ' optimizer)', 'success');
+    log('Starting training: ' + epochs + ' epochs, batch size ' + batchSize + ', lr=' + lr, 'info');
+
+    isTraining = true;
+    shouldStop = false;
+    lossHistory = [];
+    valLossHistory = [];
+    document.getElementById('statStatus').textContent = 'TRAINING';
+
+    // Animate the neural network visualization
+    animateNN();
+
+    // Train
+    await model.fit(trainX, trainY, {
+      epochs: epochs,
+      batchSize: batchSize,
+      validationData: [valX, valY],
+      shuffle: true,
+      callbacks: {
+        onEpochEnd: async function(epoch, logs) {
+          if (shouldStop) {
+            model.stopTraining = true;
+            return;
+          }
+
+          const loss = logs.loss.toFixed(4);
+          const valLoss = logs.val_loss ? logs.val_loss.toFixed(4) : 'N/A';
+
+          lossHistory.push(logs.loss);
+          valLossHistory.push(logs.val_loss || null);
+
+          // Update UI
+          document.getElementById('statLoss').textContent = loss;
+          document.getElementById('statValLoss').textContent = valLoss;
+          document.getElementById('currentEpoch').textContent = epoch + 1;
+          const pct = ((epoch + 1) / epochs * 100).toFixed(0);
+          document.getElementById('epochPct').textContent = pct + '%';
+          document.getElementById('progressFill').style.width = pct + '%';
+
+          // Update chart every 5 epochs
+          if (epoch % 5 === 0 || epoch === epochs - 1) {
+            const chartLabels = Array.from({length: lossHistory.length}, function(_, i) { return i + 1; });
+            lossChart.data.labels = chartLabels;
+            lossChart.data.datasets[0].data = lossHistory;
+            lossChart.data.datasets[1].data = valLossHistory;
+            lossChart.update('none');
+
+            log('Epoch ' + (epoch + 1) + '/' + epochs + ' -- loss: ' + loss + ' -- val_loss: ' + valLoss,
+                logs.loss < 0.5 ? 'success' : 'info');
+          }
+
+          // Yield to browser every 10 epochs
+          if (epoch % 10 === 0) {
+            await tf.nextFrame();
+          }
+        }
+      }
+    });
+
+    log('Training complete!', 'success');
+
+    // Calculate R2 score
+    const predictions = model.predict(valX);
+    const predArray = await predictions.data();
+    const actualArray = await valY.data();
+
+    const actualMean = actualArray.reduce(function(a, b) { return a + b; }, 0) / actualArray.length;
+    const ssTot = actualArray.reduce(function(a, b) { return a + Math.pow(b - actualMean, 2); }, 0);
+    const ssRes = actualArray.reduce(function(a, b, i) { return a + Math.pow(b - predArray[i], 2); }, 0);
+    const r2 = Math.max(0, 1 - ssRes / ssTot);
+
+    const r2Pct = (r2 * 100).toFixed(1);
+    document.getElementById('accuracyNum').textContent = r2Pct + '%';
+    document.getElementById('accuracyDesc').textContent =
+      r2 > 0.7 ? 'Excellent predictive accuracy' :
+      r2 > 0.5 ? 'Good predictive accuracy' :
+      r2 > 0.3 ? 'Fair accuracy (more data helps)' :
+      'Low accuracy (insufficient history)';
+    document.getElementById('accuracyDisplay').style.display = 'block';
+
+    log('R2 score: ' + r2Pct + '% -- ' + (r2 > 0.5 ? 'Good model!' : 'Add more transaction history for better results'),
+        r2 > 0.5 ? 'success' : 'warn');
+
+    // Generate predictions for all lenses
+    await generatePredictions();
+
+    // Cleanup tensors
+    trainX.dispose();
+    trainY.dispose();
+    valX.dispose();
+    valY.dispose();
+    predictions.dispose();
+
+  } catch(err) {
+    log('ERROR: ' + err.message, 'error');
+    console.error(err);
+  } finally {
+    isTraining = false;
+    document.getElementById('trainBtn').style.display = 'block';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.getElementById('statStatus').textContent = model ? 'TRAINED' : 'ERROR';
+
+    // Stop node animation
+    document.querySelectorAll('.nn-node').forEach(function(n) { n.classList.remove('active'); });
+  }
+}
+
+function stopTraining() {
+  shouldStop = true;
+  log('Stop requested -- completing current epoch...', 'warn');
+}
+
+async function generatePredictions() {
+  if (!model || !trainingData) return;
+
+  log('Generating predictions for all lens SKUs...', 'info');
+
+  const inputs = trainingData.prediction_inputs;
+  const features = inputs.map(function(i) { return i.features; });
+  const normalizedFeatures = features.map(function(row) {
+    return row.map(function(v) { return (v - normStats.mean) / normStats.std; });
+  });
+
+  const inputTensor = tf.tensor2d(normalizedFeatures);
+  const predictions = model.predict(inputTensor);
+  const predArray = await predictions.data();
+  inputTensor.dispose();
+  predictions.dispose();
+
+  const results = inputs.map(function(input, i) {
+    return Object.assign({}, input, {
+      predicted_demand_7d: Math.max(0, Math.round(predArray[i] * 10) / 10)
+    });
+  });
+
+  // Sort by predicted demand descending
+  results.sort(function(a, b) { return b.predicted_demand_7d - a.predicted_demand_7d; });
+
+  const container = document.getElementById('predictionsContainer');
+  container.innerHTML = results.map(function(r) {
+    const willRunOut = r.predicted_demand_7d >= r.current_qty;
+    const isLow = r.current_qty <= r.reorder_point;
+    const action = willRunOut ? 'reorder' : isLow ? 'watch' : 'ok';
+    const actionLabel = willRunOut ? 'REORDER' : isLow ? 'WATCH' : 'OK';
+
+    const confidence = Math.min(95, 40 + r.predicted_demand_7d * 5);
+    const confColor = confidence > 70 ? '#4ade80' : confidence > 50 ? '#fbbf24' : '#f87171';
+
+    return '<div class="prediction-row">' +
+      '<div>' +
+        '<div class="pred-material">' + r.material + '</div>' +
+        '<div style="font-size:10px;color:#4b5563">' + r.power_range + '</div>' +
+      '</div>' +
+      '<div class="pred-drawer">' + (r.drawer || 'N/A') + '</div>' +
+      '<div>' +
+        '<div class="pred-forecast">' + r.predicted_demand_7d + ' units</div>' +
+        '<div style="font-size:10px;color:#4b5563">7-day forecast</div>' +
+      '</div>' +
+      '<div class="pred-confidence">' +
+        '<div class="confidence-dot" style="background:' + confColor + '"></div>' +
+        confidence.toFixed(0) + '%' +
+      '</div>' +
+      '<div class="pred-action ' + action + '">' + actionLabel + '</div>' +
+    '</div>';
+  }).join('');
+
+  const reorderCount = results.filter(function(r) { return r.predicted_demand_7d >= r.current_qty; }).length;
+  log('Generated ' + results.length + ' predictions. ' + reorderCount + ' lenses flagged for reorder.', 'success');
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', function() {
+  initLossChart();
+  buildNNViz(14, [64, 32, 16], 1);
+
+  // Pre-fetch data count
+  fetch('/api/neural-brain/training-data')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      document.getElementById('statSamples').textContent = d.meta.total_samples;
+      log('Found ' + d.meta.total_lenses + ' lens SKUs with ' + d.meta.total_samples + ' training samples', 'info');
+      if (d.meta.total_samples === 0) {
+        log('No transaction history found. Synthetic training data will be used.', 'warn');
+      }
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,772 @@
+{% extends "base.html" %}
+{% block title %}Predictive Reorder AI — Lens Inventory{% endblock %}
+
+{% block content %}
+<!-- 🥚 Try the Konami code... -->
+<style>
+  /* ── Predict page styles ──────────────────────────────────────────── */
+  .predict-header {
+    background: linear-gradient(135deg, #0d1117 0%, #0d2a0d 40%, #001a2e 100%);
+    border: 1px solid rgba(32, 201, 151, 0.2);
+    border-radius: 16px;
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .predict-header::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -10%;
+    width: 60%;
+    height: 200%;
+    background: radial-gradient(ellipse, rgba(32, 201, 151, 0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .predict-header::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -10%;
+    width: 50%;
+    height: 200%;
+    background: radial-gradient(ellipse, rgba(13, 110, 253, 0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .predict-title {
+    font-size: 1.9rem;
+    font-weight: 900;
+    letter-spacing: 2px;
+    background: linear-gradient(90deg, #20c997, #4dabf7, #a855f7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 0;
+  }
+  .predict-subtitle {
+    color: #8b949e;
+    font-size: 0.85rem;
+    margin-top: 0.3rem;
+    letter-spacing: 0.04em;
+  }
+
+  /* Neural network accent dots */
+  .neural-grid {
+    position: absolute;
+    right: 2rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    opacity: 0.25;
+  }
+  .neural-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #20c997;
+    animation: neural-pulse 2s ease-in-out infinite;
+  }
+  .neural-dot:nth-child(odd)  { animation-delay: 0.3s; background: #4dabf7; }
+  .neural-dot:nth-child(3n)   { animation-delay: 0.6s; background: #a855f7; }
+  @keyframes neural-pulse {
+    0%, 100% { opacity: 0.3; transform: scale(0.8); }
+    50%       { opacity: 1;   transform: scale(1.2); }
+  }
+
+  /* ── Summary cards ──────────────────────────────────────────────── */
+  .predict-summary-card {
+    border-radius: 12px;
+    padding: 1.25rem 1rem;
+    text-align: center;
+    border: 1px solid;
+    position: relative;
+    overflow: hidden;
+  }
+  .predict-summary-card.card-critical {
+    background: rgba(220, 53, 69, 0.08);
+    border-color: rgba(220, 53, 69, 0.3);
+  }
+  .predict-summary-card.card-warning {
+    background: rgba(255, 193, 7, 0.08);
+    border-color: rgba(255, 193, 7, 0.3);
+  }
+  .predict-summary-card.card-watch {
+    background: rgba(13, 110, 253, 0.08);
+    border-color: rgba(13, 110, 253, 0.3);
+  }
+  .predict-summary-card.card-units {
+    background: rgba(168, 85, 247, 0.08);
+    border-color: rgba(168, 85, 247, 0.3);
+  }
+  .predict-summary-value {
+    font-size: 2.5rem;
+    font-weight: 900;
+    line-height: 1;
+    margin-bottom: 0.25rem;
+  }
+  .card-critical  .predict-summary-value { color: #f87171; }
+  .card-warning   .predict-summary-value { color: #fbbf24; }
+  .card-watch     .predict-summary-value { color: #60a5fa; }
+  .card-units     .predict-summary-value { color: #c084fc; }
+  .predict-summary-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8b949e;
+    margin-bottom: 0.2rem;
+  }
+  .predict-summary-sub {
+    font-size: 0.72rem;
+    color: #6c757d;
+  }
+
+  /* ── Main table ─────────────────────────────────────────────────── */
+  .predict-table-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .predict-table {
+    margin-bottom: 0;
+    font-size: 0.85rem;
+  }
+  .predict-table thead th {
+    background: #0d1117;
+    color: #8b949e;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-color: #21262d;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+    padding: 0.75rem 0.9rem;
+  }
+  .predict-table thead th:hover { color: #e6edf3; }
+  .predict-table thead th .sort-icon { opacity: 0.4; margin-left: 4px; }
+  .predict-table thead th.sorted-asc  .sort-icon,
+  .predict-table thead th.sorted-desc .sort-icon { opacity: 1; color: #20c997; }
+
+  /* Row urgency colours */
+  .row-critical { background: rgba(220,  53,  69, 0.07) !important; border-left: 3px solid #dc3545 !important; }
+  .row-warning  { background: rgba(255, 193,   7, 0.07) !important; border-left: 3px solid #ffc107 !important; }
+  .row-watch    { background: rgba( 13, 110, 253, 0.07) !important; border-left: 3px solid #0d6efd !important; }
+  .row-healthy  { background: rgba( 32, 201, 151, 0.04) !important; }
+  [data-theme="dark"] .row-critical { background: rgba(220,53,69,0.12) !important; }
+  [data-theme="dark"] .row-warning  { background: rgba(255,193,7,0.10) !important; }
+  [data-theme="dark"] .row-watch    { background: rgba(13,110,253,0.10) !important; }
+
+  /* Urgency badge */
+  .urgency-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .urgency-critical { background: rgba(220,53,69,0.15);  color: #f87171; border: 1px solid rgba(220,53,69,0.3); }
+  .urgency-warning  { background: rgba(255,193,7,0.15);  color: #fbbf24; border: 1px solid rgba(255,193,7,0.3); }
+  .urgency-watch    { background: rgba(13,110,253,0.15); color: #60a5fa; border: 1px solid rgba(13,110,253,0.3); }
+  .urgency-healthy  { background: rgba(32,201,151,0.1);  color: #20c997; border: 1px solid rgba(32,201,151,0.2); }
+
+  /* Confidence bar */
+  .confidence-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 90px;
+  }
+  .confidence-bar-bg {
+    flex: 1;
+    height: 6px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .confidence-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+    background: linear-gradient(90deg, #20c997, #4dabf7);
+  }
+  .confidence-bar-fill.low   { background: linear-gradient(90deg, #dc3545, #ffc107); }
+  .confidence-bar-fill.med   { background: linear-gradient(90deg, #ffc107, #20c997); }
+  .confidence-label { font-size: 0.72rem; color: #8b949e; min-width: 28px; }
+
+  /* Days-left pill */
+  .days-pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .days-critical { background: rgba(220,53,69,0.15);  color: #f87171; }
+  .days-warning  { background: rgba(255,193,7,0.15);  color: #fbbf24; }
+  .days-ok       { background: rgba(32,201,151,0.12); color: #20c997; }
+  .days-none     { background: rgba(108,117,125,0.12); color: #8b949e; }
+
+  /* Trend indicator */
+  .trend-increasing { color: #f87171; }
+  .trend-decreasing { color: #20c997; }
+  .trend-stable     { color: #8b949e; }
+  .trend-no_data    { color: #6c757d; }
+
+  /* Reorder button */
+  .btn-reorder {
+    background: rgba(13,110,253,0.12);
+    border: 1px solid rgba(13,110,253,0.3);
+    color: #60a5fa;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .btn-reorder:hover {
+    background: rgba(13,110,253,0.22);
+    border-color: rgba(13,110,253,0.55);
+    color: #93c5fd;
+    text-decoration: none;
+  }
+
+  /* Loading skeleton */
+  .predict-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 1rem;
+  }
+  .skel-row {
+    height: 42px;
+    background: linear-gradient(90deg, var(--bg-secondary) 25%, var(--surface-raised) 50%, var(--bg-secondary) 75%);
+    background-size: 200% 100%;
+    animation: skel-shimmer 1.5s ease-in-out infinite;
+    border-radius: 6px;
+  }
+  @keyframes skel-shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* ── Sparkline mini-chart area ──────────────────────────────────── */
+  .burndown-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-top: 1.5rem;
+  }
+  .burndown-section h6 {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8b949e;
+    margin-bottom: 1rem;
+  }
+  .burndown-cards { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .burndown-card {
+    flex: 1;
+    min-width: 160px;
+    max-width: 220px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.8rem;
+  }
+  .burndown-card-title {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .burndown-canvas { width: 100%; height: 50px; }
+  .burndown-days {
+    font-size: 1.3rem;
+    font-weight: 900;
+    margin-top: 0.4rem;
+    line-height: 1;
+  }
+  .burndown-sub { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+
+  /* toolbar */
+  .predict-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
+  .predict-filter-btn {
+    padding: 4px 14px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .predict-filter-btn:hover,
+  .predict-filter-btn.active {
+    background: rgba(32,201,151,0.12);
+    border-color: rgba(32,201,151,0.4);
+    color: #20c997;
+  }
+  .predict-filter-btn.f-critical.active { background:rgba(220,53,69,0.12); border-color:rgba(220,53,69,0.4); color:#f87171; }
+  .predict-filter-btn.f-warning.active  { background:rgba(255,193,7,0.12); border-color:rgba(255,193,7,0.4);  color:#fbbf24; }
+  .predict-filter-btn.f-watch.active    { background:rgba(13,110,253,0.12); border-color:rgba(13,110,253,0.4); color:#60a5fa; }
+</style>
+
+<!-- ── PAGE HEADER ───────────────────────────────────────────────────── -->
+<div class="predict-header mb-4">
+  <div class="neural-grid d-none d-md-grid">
+    {% for i in range(25) %}
+    <div class="neural-dot" style="animation-delay:{{ (loop.index0 * 0.08)|round(2) }}s;"></div>
+    {% endfor %}
+  </div>
+  <div class="d-flex align-items-start gap-3">
+    <div style="font-size:2.5rem;line-height:1;flex-shrink:0;filter:drop-shadow(0 0 12px #20c997);">&#x1F9E0;</div>
+    <div>
+      <h1 class="predict-title">PREDICTIVE REORDER AI</h1>
+      <p class="predict-subtitle">Statistical demand forecasting powered by consumption patterns &mdash; 90-day rolling analysis</p>
+      <div class="d-flex align-items-center gap-3 mt-2" style="font-size:0.78rem; color:#6c757d;">
+        <span><i class="bi bi-clock me-1"></i>Last 90 days of transactions</span>
+        <span><i class="bi bi-graph-up me-1"></i>Exponential trend analysis</span>
+        <span><i class="bi bi-shield-check me-1"></i>Confidence-weighted</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── SUMMARY CARDS ────────────────────────────────────────────────── -->
+<div class="row g-3 mb-4" id="summaryCards">
+  <div class="col-6 col-md-3">
+    <div class="predict-summary-card card-critical">
+      <div class="predict-summary-value" id="criticalCount">—</div>
+      <div class="predict-summary-label">Critical</div>
+      <div class="predict-summary-sub">Order immediately</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="predict-summary-card card-warning">
+      <div class="predict-summary-value" id="warningCount">—</div>
+      <div class="predict-summary-label">Warning</div>
+      <div class="predict-summary-sub">Order this week</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="predict-summary-card card-watch">
+      <div class="predict-summary-value" id="watchCount">—</div>
+      <div class="predict-summary-label">Watch</div>
+      <div class="predict-summary-sub">On radar</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="predict-summary-card card-units">
+      <div class="predict-summary-value" id="totalUnits">—</div>
+      <div class="predict-summary-label">Recommended Units</div>
+      <div class="predict-summary-sub">Total to order</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── TOOLBAR ─────────────────────────────────────────────────────── -->
+<div class="predict-toolbar">
+  <button class="predict-filter-btn active" data-filter="all">All</button>
+  <button class="predict-filter-btn f-critical" data-filter="critical">&#x1F534; Critical</button>
+  <button class="predict-filter-btn f-warning"  data-filter="warning">&#x1F7E1; Warning</button>
+  <button class="predict-filter-btn f-watch"    data-filter="watch">&#x1F535; Watch</button>
+  <div class="ms-auto d-flex gap-2">
+    <button class="btn btn-outline-secondary btn-sm" id="refreshBtn" onclick="loadPredictions()">
+      <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+    </button>
+    <button class="btn btn-outline-success btn-sm" id="exportCsvBtn" onclick="exportCSV()">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </button>
+  </div>
+</div>
+
+<!-- ── MAIN TABLE ───────────────────────────────────────────────────── -->
+<div class="predict-table-wrapper shadow-sm">
+  <div id="tableLoading" class="predict-skeleton">
+    <div class="skel-row"></div>
+    <div class="skel-row" style="opacity:.7"></div>
+    <div class="skel-row" style="opacity:.5"></div>
+    <div class="skel-row" style="opacity:.35"></div>
+    <div class="skel-row" style="opacity:.2"></div>
+  </div>
+  <div id="tableContainer" style="display:none; overflow-x:auto;">
+    <table class="table table-hover predict-table" id="predictTable">
+      <thead>
+        <tr>
+          <th data-col="urgency">Urgency <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="drawer">Drawer <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="material">Material <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="power_range">Power Range <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="current_qty">Qty <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="daily_rate">Daily Rate <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="trend">Trend <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="days_until_stockout">Days Left <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="recommended_order_qty">Rec. Order <span class="sort-icon">&#x21C5;</span></th>
+          <th data-col="confidence">Confidence <span class="sort-icon">&#x21C5;</span></th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="predictTableBody">
+      </tbody>
+    </table>
+    <div id="emptyState" class="text-center py-5 text-muted" style="display:none;">
+      <div style="font-size:3rem;">&#x1F7E2;</div>
+      <div class="fw-semibold mt-2">All stock looks healthy!</div>
+      <div class="small mt-1">No items flagged for reorder in the next 30 days.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── BURN-DOWN SPARKLINES ─────────────────────────────────────────── -->
+<div class="burndown-section" id="burndownSection" style="display:none;">
+  <h6><i class="bi bi-graph-down me-2"></i>Top 5 Most Urgent — Projected Burn-Down</h6>
+  <div class="burndown-cards" id="burndownCards"></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var allPredictions = [];
+  var currentFilter  = 'all';
+  var sortCol        = 'urgency';
+  var sortDir        = 'asc';
+
+  var URGENCY_ORDER = { critical: 0, warning: 1, watch: 2, healthy: 3, no_data: 4 };
+
+  /* ── Fetch ────────────────────────────────────────────────────── */
+  function loadPredictions() {
+    document.getElementById('tableLoading').style.display = '';
+    document.getElementById('tableContainer').style.display = 'none';
+    document.getElementById('burndownSection').style.display = 'none';
+
+    fetch('/api/predict/reorder')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        allPredictions = data.predictions || [];
+        updateSummary(data.summary || {});
+        renderTable();
+        renderBurndown();
+        document.getElementById('tableLoading').style.display = 'none';
+        document.getElementById('tableContainer').style.display = '';
+        if (allPredictions.length > 0) {
+          document.getElementById('burndownSection').style.display = '';
+        }
+      })
+      .catch(function (err) {
+        document.getElementById('tableLoading').innerHTML =
+          '<div class="text-center text-danger py-4"><i class="bi bi-wifi-off me-2"></i>Failed to load predictions. <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadPredictions()">Retry</button></div>';
+      });
+  }
+
+  /* ── Summary cards ─────────────────────────────────────────────── */
+  function updateSummary(s) {
+    document.getElementById('criticalCount').textContent = s.critical_count || 0;
+    document.getElementById('warningCount').textContent  = s.warning_count  || 0;
+    document.getElementById('watchCount').textContent    = s.watch_count    || 0;
+    document.getElementById('totalUnits').textContent    = s.total_recommended_units || 0;
+  }
+
+  /* ── Table render ──────────────────────────────────────────────── */
+  function esc(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function urgencyBadge(u) {
+    var icons = { critical: '&#x1F534;', warning: '&#x1F7E1;', watch: '&#x1F535;', healthy: '&#x1F7E2;', no_data: '&#x26AA;' };
+    var labels = { critical: 'CRITICAL', warning: 'WARNING', watch: 'WATCH', healthy: 'HEALTHY', no_data: 'NO DATA' };
+    return '<span class="urgency-badge urgency-' + esc(u) + '">' + (icons[u] || '') + ' ' + (labels[u] || u) + '</span>';
+  }
+
+  function daysPill(d) {
+    if (d === null || d === undefined) return '<span class="days-pill days-none">—</span>';
+    if (d >= 999) return '<span class="days-pill days-ok">&gt;999d</span>';
+    var cls = d <= 7 ? 'days-critical' : d <= 14 ? 'days-warning' : 'days-ok';
+    return '<span class="days-pill ' + cls + '">' + d + 'd</span>';
+  }
+
+  function trendHtml(trend) {
+    var labels = {
+      increasing: '<span class="trend-increasing"><i class="bi bi-graph-up-arrow me-1"></i>Rising</span>',
+      decreasing: '<span class="trend-decreasing"><i class="bi bi-graph-down-arrow me-1"></i>Falling</span>',
+      stable:     '<span class="trend-stable"><i class="bi bi-dash me-1"></i>Stable</span>',
+      no_data:    '<span class="trend-no_data"><i class="bi bi-question me-1"></i>No data</span>',
+    };
+    return labels[trend] || trend;
+  }
+
+  function confidenceBar(c) {
+    var pct = Math.round(c * 100);
+    var cls = pct < 40 ? 'low' : pct < 70 ? 'med' : '';
+    return '<div class="confidence-bar-wrap">' +
+      '<div class="confidence-bar-bg"><div class="confidence-bar-fill ' + cls + '" style="width:' + pct + '%"></div></div>' +
+      '<span class="confidence-label">' + pct + '%</span>' +
+    '</div>';
+  }
+
+  function reorderBtn(p) {
+    var qty = p.recommended_order_qty || p.reorder_point * 3 || 1;
+    var url = '/purchase-orders/new?prefill_lens=' + p.lens_id + '&prefill_qty=' + qty;
+    return '<a href="' + url + '" class="btn-reorder"><i class="bi bi-cart-plus me-1"></i>Order ' + qty + '</a>';
+  }
+
+  function getFiltered() {
+    if (currentFilter === 'all') return allPredictions.slice();
+    return allPredictions.filter(function (p) { return p.urgency === currentFilter; });
+  }
+
+  function getSorted(arr) {
+    var col = sortCol;
+    var dir = sortDir === 'asc' ? 1 : -1;
+    return arr.slice().sort(function (a, b) {
+      var va, vb;
+      if (col === 'urgency') {
+        va = URGENCY_ORDER[a.urgency] !== undefined ? URGENCY_ORDER[a.urgency] : 9;
+        vb = URGENCY_ORDER[b.urgency] !== undefined ? URGENCY_ORDER[b.urgency] : 9;
+      } else {
+        va = a[col] !== undefined && a[col] !== null ? a[col] : (typeof a[col] === 'number' ? 999 : '');
+        vb = b[col] !== undefined && b[col] !== null ? b[col] : (typeof b[col] === 'number' ? 999 : '');
+      }
+      if (col === 'days_until_stockout') {
+        va = va === null || va === undefined ? 9999 : va;
+        vb = vb === null || vb === undefined ? 9999 : vb;
+      }
+      if (va < vb) return -1 * dir;
+      if (va > vb) return  1 * dir;
+      return 0;
+    });
+  }
+
+  function renderTable() {
+    var rows = getSorted(getFiltered());
+    var tbody = document.getElementById('predictTableBody');
+    var empty = document.getElementById('emptyState');
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '';
+      empty.style.display = '';
+      return;
+    }
+    empty.style.display = 'none';
+
+    tbody.innerHTML = rows.map(function (p) {
+      var rowClass = 'row-' + (p.urgency || 'healthy');
+      return '<tr class="' + rowClass + '">' +
+        '<td>' + urgencyBadge(p.urgency) + '</td>' +
+        '<td><span class="drawer-badge">' + esc(p.drawer) + '</span></td>' +
+        '<td>' + esc(p.material) + '</td>' +
+        '<td style="font-size:0.8rem; color:var(--text-muted);">' + esc(p.power_range || '—') + '</td>' +
+        '<td><strong>' + esc(p.current_qty) + '</strong> <small class="text-muted">/ ' + esc(p.reorder_point) + '</small></td>' +
+        '<td>' + (p.daily_rate > 0 ? '<strong>' + p.daily_rate + '</strong><span class="text-muted">/day</span>' : '<span class="text-muted">—</span>') + '</td>' +
+        '<td>' + trendHtml(p.trend) + '</td>' +
+        '<td>' + daysPill(p.days_until_stockout) + '</td>' +
+        '<td><span style="font-weight:700; color:var(--text);">' + (p.recommended_order_qty || 0) + '</span> <span class="text-muted small">units</span></td>' +
+        '<td>' + confidenceBar(p.confidence) + '</td>' +
+        '<td>' + reorderBtn(p) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  /* ── Burn-down sparklines ──────────────────────────────────────── */
+  function renderBurndown() {
+    var top5 = allPredictions.filter(function (p) { return p.urgency !== 'healthy' && p.daily_rate > 0; }).slice(0, 5);
+    var container = document.getElementById('burndownCards');
+    container.innerHTML = '';
+
+    if (top5.length === 0) return;
+
+    top5.forEach(function (p) {
+      var days = Math.min(p.days_until_stockout || 30, 60);
+      var card = document.createElement('div');
+      card.className = 'burndown-card';
+      var daysText = p.days_until_stockout && p.days_until_stockout < 999 ? p.days_until_stockout + 'd' : '>60d';
+      var daysColor = p.days_until_stockout <= 7 ? '#f87171' : p.days_until_stockout <= 14 ? '#fbbf24' : '#20c997';
+      card.innerHTML =
+        '<div class="burndown-card-title" title="' + esc(p.material) + '">' + esc(p.drawer) + ' — ' + esc(p.material) + '</div>' +
+        '<canvas class="burndown-canvas" id="bd-' + p.lens_id + '" width="200" height="50"></canvas>' +
+        '<div class="burndown-days" style="color:' + daysColor + '">' + daysText + '</div>' +
+        '<div class="burndown-sub">' + p.daily_rate + '/day usage rate</div>';
+      container.appendChild(card);
+
+      // Draw sparkline
+      requestAnimationFrame(function () {
+        var canvas = document.getElementById('bd-' + p.lens_id);
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var W = canvas.offsetWidth || 200;
+        var H = 50;
+        canvas.width = W;
+        canvas.height = H;
+
+        var steps = 30;
+        var points = [];
+        for (var i = 0; i <= steps; i++) {
+          var qty = Math.max(0, p.current_qty - p.daily_rate * i);
+          points.push(qty);
+        }
+        var maxQty = Math.max.apply(null, points);
+        if (maxQty === 0) maxQty = 1;
+
+        ctx.clearRect(0, 0, W, H);
+
+        // Fill area
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (var j = 0; j <= steps; j++) {
+          var x = (j / steps) * W;
+          var y = H - (points[j] / maxQty) * (H - 4);
+          if (j === 0) ctx.lineTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        var grad = ctx.createLinearGradient(0, 0, W, 0);
+        grad.addColorStop(0, 'rgba(32,201,151,0.3)');
+        grad.addColorStop(0.6, 'rgba(255,193,7,0.2)');
+        grad.addColorStop(1, 'rgba(220,53,69,0.15)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Line
+        ctx.beginPath();
+        for (var k = 0; k <= steps; k++) {
+          var lx = (k / steps) * W;
+          var ly = H - (points[k] / maxQty) * (H - 4);
+          if (k === 0) ctx.moveTo(lx, ly);
+          else ctx.lineTo(lx, ly);
+        }
+        var lineGrad = ctx.createLinearGradient(0, 0, W, 0);
+        lineGrad.addColorStop(0, '#20c997');
+        lineGrad.addColorStop(0.6, '#ffc107');
+        lineGrad.addColorStop(1, '#dc3545');
+        ctx.strokeStyle = lineGrad;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Reorder point line
+        if (p.reorder_point > 0) {
+          var rpY = H - (p.reorder_point / maxQty) * (H - 4);
+          ctx.beginPath();
+          ctx.setLineDash([3, 3]);
+          ctx.moveTo(0, rpY);
+          ctx.lineTo(W, rpY);
+          ctx.strokeStyle = 'rgba(255,193,7,0.5)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      });
+    });
+  }
+
+  /* ── Sort ──────────────────────────────────────────────────────── */
+  document.querySelectorAll('.predict-table thead th[data-col]').forEach(function (th) {
+    th.addEventListener('click', function () {
+      var col = th.dataset.col;
+      if (sortCol === col) {
+        sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortCol = col;
+        sortDir = 'asc';
+      }
+      // Update header classes
+      document.querySelectorAll('.predict-table thead th').forEach(function (h) {
+        h.classList.remove('sorted-asc', 'sorted-desc');
+        var icon = h.querySelector('.sort-icon');
+        if (icon) icon.innerHTML = '&#x21C5;';
+      });
+      th.classList.add(sortDir === 'asc' ? 'sorted-asc' : 'sorted-desc');
+      var icon = th.querySelector('.sort-icon');
+      if (icon) icon.innerHTML = sortDir === 'asc' ? '&#x25B2;' : '&#x25BC;';
+      renderTable();
+    });
+  });
+
+  /* ── Filter buttons ────────────────────────────────────────────── */
+  document.querySelectorAll('.predict-filter-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentFilter = btn.dataset.filter;
+      document.querySelectorAll('.predict-filter-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      renderTable();
+    });
+  });
+
+  /* ── CSV Export ────────────────────────────────────────────────── */
+  window.exportCSV = function () {
+    var rows = getSorted(getFiltered());
+    var headers = ['Urgency','Drawer','Material','Power Range','Current Qty','Reorder Point','Daily Rate','Weekly Rate','Trend','Days Until Stockout','Recommended Order','Confidence %','Reason'];
+    var lines = [headers.join(',')];
+    rows.forEach(function (p) {
+      lines.push([
+        p.urgency, p.drawer, p.material,
+        '"' + (p.power_range || '') + '"',
+        p.current_qty, p.reorder_point,
+        p.daily_rate, p.weekly_rate,
+        p.trend,
+        p.days_until_stockout !== null && p.days_until_stockout !== undefined ? p.days_until_stockout : '',
+        p.recommended_order_qty,
+        Math.round((p.confidence || 0) * 100),
+        '"' + (p.reason || '').replace(/"/g, '""') + '"'
+      ].join(','));
+    });
+    var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    var url  = URL.createObjectURL(blob);
+    var a    = document.createElement('a');
+    a.href   = url;
+    a.download = 'reorder_predictions_' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  /* ── P key shortcut ────────────────────────────────────────────── */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'p' && e.key !== 'P') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    // If already on predict page, just refresh
+    e.preventDefault();
+    loadPredictions();
+  });
+
+  /* ── Boot ──────────────────────────────────────────────────────── */
+  loadPredictions();
+
+  // Expose for refresh button
+  window.loadPredictions = loadPredictions;
+})();
+</script>
+{% endblock %}

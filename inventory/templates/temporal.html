@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+{% block title %}Temporal Ghost Mode — OptiLab{% endblock %}
+{% block content %}
+<div class="temporal-page">
+  <!-- Starfield background -->
+  <div class="starfield" id="starfield"></div>
+
+  <!-- Header -->
+  <div class="temporal-header text-center py-4">
+    <h1 class="temporal-title">&#x23F1; TEMPORAL GHOST MODE</h1>
+    <p class="text-muted">Navigate the space-time continuum of your inventory</p>
+  </div>
+
+  <!-- Time Controls -->
+  <div class="time-controls-panel card mb-4">
+    <div class="card-body">
+      <div class="row align-items-center">
+        <div class="col-md-6 text-center">
+          <div class="time-display" id="timeDisplay">Loading...</div>
+          <div class="time-subtext" id="timeSubtext"></div>
+        </div>
+        <div class="col-md-6">
+          <input type="range" class="form-range temporal-slider" id="timeSlider" min="0" max="100" value="100">
+          <div class="d-flex gap-2 mt-2 flex-wrap justify-content-center">
+            <button class="btn btn-sm btn-outline-info" onclick="jumpTime(-1, 'month')">&#9664; 1M</button>
+            <button class="btn btn-sm btn-outline-info" onclick="jumpTime(-7, 'day')">&#9664; 7D</button>
+            <button class="btn btn-sm btn-outline-info" onclick="jumpTime(-1, 'day')">&#9664; 1D</button>
+            <button class="btn btn-sm btn-primary" onclick="jumpToNow()">&#x26A1; NOW</button>
+            <button class="btn btn-sm btn-outline-info" onclick="jumpTime(1, 'day')">1D &#9654;</button>
+            <button class="btn btn-sm btn-outline-info" onclick="jumpTime(7, 'day')">7D &#9654;</button>
+            <button class="btn btn-sm btn-outline-warning" id="playBtn" onclick="togglePlayback()">&#9654; PLAY TIMELAPSE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats comparison -->
+  <div class="row mb-4" id="statsComparison">
+    <div class="col-md-4">
+      <div class="stat-card card text-center">
+        <div class="card-body">
+          <div class="stat-then" id="statThenLenses">-</div>
+          <div class="stat-now" id="statNowLenses">-</div>
+          <div class="stat-label">Total Lens SKUs</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="stat-card card text-center">
+        <div class="card-body">
+          <div class="stat-then" id="statThenUnits">-</div>
+          <div class="stat-now" id="statNowUnits">-</div>
+          <div class="stat-label">Total Units</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="stat-card card text-center">
+        <div class="card-body">
+          <div class="stat-then" id="statThenLow">-</div>
+          <div class="stat-now" id="statNowLow">-</div>
+          <div class="stat-label">Low Stock Items</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scan indicator -->
+  <div id="scanIndicator" class="text-center mb-3" style="display:none;">
+    <span class="scanning-badge">&#x27F3; SCANNING TIMELINE...</span>
+  </div>
+
+  <!-- Ghost Inventory Table -->
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span>&#x1F47B; Ghost Inventory State</span>
+      <small class="text-muted">Green = had MORE stock then | Red = had LESS stock | Dim = unchanged</small>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm" id="ghostTable">
+        <thead>
+          <tr>
+            <th>Drawer</th>
+            <th>Material</th>
+            <th>Power Range</th>
+            <th>Ghost Qty (THEN)</th>
+            <th>Current Qty (NOW)</th>
+            <th>Change</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="ghostTableBody">
+          <tr><td colspan="7" class="text-center text-muted py-4">Move the time slider to explore the past...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Timeline Events Panel -->
+  <div class="card mt-4">
+    <div class="card-header">&#x1F4C5; Timeline Events on Selected Date</div>
+    <div class="card-body">
+      <div id="timelineEvents" class="timeline-events-container">
+        <p class="text-muted text-center">Select a date to see events</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<style>
+.temporal-page { position: relative; min-height: 100vh; }
+.starfield { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.temporal-title { font-size: 2rem; font-weight: 900; background: linear-gradient(135deg, #00d4ff, #0088ff, #00d4ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: none; letter-spacing: 3px; }
+.temporal-header, .time-controls-panel, .stat-card, .card { position: relative; z-index: 1; }
+.time-display { font-family: 'Courier New', monospace; font-size: 1.8rem; color: #00d4ff; text-shadow: 0 0 20px rgba(0, 212, 255, 0.8); letter-spacing: 4px; margin-bottom: 8px; }
+.time-subtext { color: #888; font-size: 0.85rem; }
+.temporal-slider { accent-color: #00d4ff; cursor: pointer; }
+.ghost-row-higher { background: rgba(0, 255, 100, 0.08) !important; }
+.ghost-row-higher td { border-left: 3px solid #00ff64; }
+.ghost-row-lower { background: rgba(255, 50, 50, 0.08) !important; }
+.ghost-row-lower td:first-child { border-left: 3px solid #ff3232; }
+.ghost-row-same { opacity: 0.5; }
+.ghost-row-phantom { opacity: 0.25; font-style: italic; }
+.stat-then { font-size: 1.5rem; color: #00d4ff; font-weight: bold; }
+.stat-now { font-size: 1.1rem; color: #888; }
+.stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #666; margin-top: 4px; }
+.scanning-badge { background: rgba(0, 212, 255, 0.1); border: 1px solid #00d4ff; color: #00d4ff; padding: 6px 16px; border-radius: 20px; animation: pulse-glow 1.5s infinite; font-size: 0.85rem; }
+@keyframes pulse-glow { 0%,100% { opacity: 1; box-shadow: 0 0 10px rgba(0,212,255,0.3); } 50% { opacity: 0.5; box-shadow: 0 0 30px rgba(0,212,255,0.8); } }
+.timeline-event-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.timeline-event-item .event-icon { font-size: 1.2rem; min-width: 30px; text-align: center; }
+.timeline-event-item .event-details { flex: 1; }
+.timeline-event-item .event-type { font-size: 0.75rem; text-transform: uppercase; color: #888; letter-spacing: 1px; }
+.timeline-event-item .event-qty { font-weight: bold; }
+.qty-positive { color: #00ff64; }
+.qty-negative { color: #ff6464; }
+.change-positive { color: #00ff64; font-weight: bold; }
+.change-negative { color: #ff6464; font-weight: bold; }
+.change-zero { color: #888; }
+.star { position: absolute; background: white; border-radius: 50%; animation: twinkle linear infinite; }
+@keyframes twinkle { 0%, 100% { opacity: 0.2; transform: scale(1); } 50% { opacity: 1; transform: scale(1.5); } }
+</style>
+
+<script>
+let minTs, maxTs, currentTs, timelineData = [], playbackInterval = null;
+let nowData = null;
+
+async function initTemporal() {
+  const res = await fetch('/api/temporal/timeline');
+  const data = await res.json();
+  timelineData = data.timeline || [];
+
+  if (timelineData.length > 0) {
+    minTs = new Date(timelineData[0].date + 'T00:00:00').getTime() / 1000;
+  } else {
+    minTs = Date.now() / 1000 - (90 * 86400);
+  }
+  maxTs = Date.now() / 1000;
+  currentTs = maxTs;
+
+  document.getElementById('timeSlider').addEventListener('input', function() {
+    const pct = this.value / 100;
+    currentTs = minTs + pct * (maxTs - minTs);
+    updateTimeDisplay();
+    debouncedFetch();
+  });
+
+  updateTimeDisplay();
+  await loadNowData();
+  await fetchSnapshot(maxTs);
+  createStarfield();
+}
+
+function createStarfield() {
+  const sf = document.getElementById('starfield');
+  for (let i = 0; i < 80; i++) {
+    const star = document.createElement('div');
+    star.className = 'star';
+    const size = Math.random() * 2 + 1;
+    star.style.cssText = `width:${size}px;height:${size}px;left:${Math.random()*100}%;top:${Math.random()*100}%;animation-duration:${2+Math.random()*4}s;animation-delay:${Math.random()*4}s;`;
+    sf.appendChild(star);
+  }
+}
+
+async function loadNowData() {
+  const res = await fetch('/api/temporal/snapshot?ts=' + Math.floor(Date.now() / 1000));
+  nowData = await res.json();
+}
+
+function updateTimeDisplay() {
+  const d = new Date(currentTs * 1000);
+  const isNow = (maxTs - currentTs) < 60;
+  document.getElementById('timeDisplay').textContent = isNow ? '\u26A1 PRESENT' : formatDateDisplay(d);
+  document.getElementById('timeSubtext').textContent = isNow
+    ? 'Real-time inventory'
+    : d.toLocaleDateString('en-US', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+}
+
+function formatDateDisplay(d) {
+  return d.getFullYear() + '.' +
+    String(d.getMonth() + 1).padStart(2, '0') + '.' +
+    String(d.getDate()).padStart(2, '0') + ' ' +
+    String(d.getHours()).padStart(2, '0') + ':' +
+    String(d.getMinutes()).padStart(2, '0');
+}
+
+let debounceTimer = null;
+function debouncedFetch() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => fetchSnapshot(currentTs), 300);
+}
+
+async function fetchSnapshot(ts) {
+  document.getElementById('scanIndicator').style.display = 'block';
+  const tbody = document.getElementById('ghostTableBody');
+  tbody.style.opacity = '0.3';
+
+  try {
+    const res = await fetch('/api/temporal/snapshot?ts=' + Math.floor(ts));
+    const data = await res.json();
+    renderGhostTable(data);
+    renderStats(data.stats);
+    await fetchDateEvents(ts);
+  } catch(e) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Error loading snapshot</td></tr>';
+  }
+
+  document.getElementById('scanIndicator').style.display = 'none';
+  tbody.style.opacity = '1';
+}
+
+function renderGhostTable(data) {
+  const tbody = document.getElementById('ghostTableBody');
+  if (!data.lenses || data.lenses.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No inventory data for this time period</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.lenses.map(lens => {
+    if (!lens.existed) {
+      return `<tr class="ghost-row-phantom">
+        <td>${lens.drawer_location}</td>
+        <td>${lens.material}</td>
+        <td>${lens.power_min} to ${lens.power_max}</td>
+        <td><em>Not yet in system</em></td>
+        <td>${lens.current_qty}</td>
+        <td>&#x2014;</td>
+        <td><span class="badge bg-secondary">PHANTOM</span></td>
+      </tr>`;
+    }
+
+    const diff = lens.current_qty - lens.ghost_qty;
+    let rowClass = 'ghost-row-same';
+    let changeHtml = '<span class="change-zero">\u00B10</span>';
+    let badge = '<span class="badge bg-secondary">UNCHANGED</span>';
+
+    if (diff > 0) {
+      rowClass = 'ghost-row-lower';
+      changeHtml = `<span class="change-positive">+${diff} since then</span>`;
+      badge = '<span class="badge" style="background:rgba(0,255,100,0.2);color:#00ff64;">RESTOCKED</span>';
+    } else if (diff < 0) {
+      rowClass = 'ghost-row-higher';
+      changeHtml = `<span class="change-negative">${diff} since then</span>`;
+      badge = '<span class="badge" style="background:rgba(255,100,100,0.2);color:#ff6464;">CONSUMED</span>';
+    }
+
+    const isLowThen = lens.ghost_qty <= lens.reorder_point;
+    const ghostQtyClass = isLowThen ? 'text-danger fw-bold' : '';
+
+    return `<tr class="${rowClass}">
+      <td><code>${lens.drawer_location}</code></td>
+      <td>${lens.material}</td>
+      <td>${lens.power_min} to ${lens.power_max}</td>
+      <td class="${ghostQtyClass}">${lens.ghost_qty}${isLowThen ? ' \u26A0\uFE0F' : ''}</td>
+      <td>${lens.current_qty}</td>
+      <td>${changeHtml}</td>
+      <td>${badge}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderStats(stats) {
+  if (!stats) return;
+  document.getElementById('statThenLenses').textContent = stats.total_lenses;
+  document.getElementById('statThenUnits').textContent = stats.total_units;
+  document.getElementById('statThenLow').textContent = stats.low_stock_count;
+
+  if (nowData && nowData.stats) {
+    document.getElementById('statNowLenses').textContent = '\u25B2 Now: ' + nowData.stats.total_lenses;
+    document.getElementById('statNowUnits').textContent = '\u25B2 Now: ' + nowData.stats.total_units;
+    document.getElementById('statNowLow').textContent = '\u25B2 Now: ' + nowData.stats.low_stock_count;
+  }
+}
+
+async function fetchDateEvents(ts) {
+  const d = new Date(ts * 1000);
+  const dateStr = d.toISOString().split('T')[0];
+  const res = await fetch('/api/temporal/activity?date=' + dateStr);
+  const data = await res.json();
+
+  const container = document.getElementById('timelineEvents');
+  if (!data.transactions || data.transactions.length === 0) {
+    container.innerHTML = '<p class="text-muted text-center">No recorded events on this date</p>';
+    return;
+  }
+
+  const icons = {receive: '&#x1F4E6;', job_pull: '&#x1F527;', waste: '&#x1F5D1;&#xFE0F;', adjustment: '&#x2699;&#xFE0F;', import: '&#x1F4E5;', manual: '&#x270F;&#xFE0F;'};
+
+  container.innerHTML = data.transactions.map(t => `
+    <div class="timeline-event-item">
+      <div class="event-icon">${icons[t.type] || '&#x1F4CB;'}</div>
+      <div class="event-details">
+        <div class="event-type">${t.type}</div>
+        <div>${t.lens_info} &mdash; <span class="${t.delta > 0 ? 'qty-positive' : 'qty-negative'}">${t.delta > 0 ? '+' : ''}${t.delta}</span> units</div>
+        ${t.note ? `<small class="text-muted">${t.note}</small>` : ''}
+      </div>
+      <div class="event-time text-muted" style="font-size:0.75rem;">${t.time}</div>
+    </div>
+  `).join('');
+}
+
+function jumpTime(amount, unit) {
+  let seconds = amount * 86400;
+  if (unit === 'month') seconds = amount * 30 * 86400;
+  currentTs = Math.max(minTs, Math.min(maxTs, currentTs + seconds));
+  const pct = (currentTs - minTs) / (maxTs - minTs) * 100;
+  document.getElementById('timeSlider').value = pct;
+  updateTimeDisplay();
+  fetchSnapshot(currentTs);
+}
+
+function jumpToNow() {
+  currentTs = maxTs;
+  document.getElementById('timeSlider').value = 100;
+  updateTimeDisplay();
+  fetchSnapshot(currentTs);
+}
+
+function togglePlayback() {
+  const btn = document.getElementById('playBtn');
+  if (playbackInterval) {
+    clearInterval(playbackInterval);
+    playbackInterval = null;
+    btn.textContent = '\u25B6 PLAY TIMELAPSE';
+    btn.classList.remove('btn-danger');
+    btn.classList.add('btn-outline-warning');
+  } else {
+    btn.textContent = '\u23F9 STOP';
+    btn.classList.remove('btn-outline-warning');
+    btn.classList.add('btn-danger');
+    if ((maxTs - currentTs) < 86400) {
+      currentTs = minTs;
+    }
+    playbackInterval = setInterval(() => {
+      currentTs += 86400;
+      if (currentTs >= maxTs) {
+        currentTs = maxTs;
+        togglePlayback();
+      }
+      const pct = (currentTs - minTs) / (maxTs - minTs) * 100;
+      document.getElementById('timeSlider').value = pct;
+      updateTimeDisplay();
+      fetchSnapshot(currentTs);
+    }, 1200);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', initTemporal);
+</script>
+{% endblock %}

@@ -1,0 +1,663 @@
+{% extends "base.html" %}
+{% block title %}Today's Shift Log — Lens Inventory{% endblock %}
+
+{% block content %}
+
+<!-- Previous-shift unresolved issues banner -->
+{% if prev_issues %}
+<div class="alert alert-danger d-flex align-items-start gap-3 mb-3 shadow-sm" role="alert">
+  <i class="bi bi-exclamation-triangle-fill fs-4 flex-shrink-0 mt-1"></i>
+  <div class="flex-grow-1">
+    <strong>{{ prev_issues|length }} unresolved issue{{ 's' if prev_issues|length != 1 }} from a previous shift</strong>
+    <ul class="mb-0 mt-1 small">
+      {% for issue in prev_issues[:3] %}
+        <li>
+          {{ issue.content[:100] }}{% if issue.content|length > 100 %}…{% endif %}
+          <span class="text-muted ms-1">({{ issue.shift_log.shift_date.strftime('%b %d') }})</span>
+          <form method="post" action="{{ url_for('shift_entry_resolve', entry_id=issue.id) }}"
+                class="d-inline ms-2">
+            <button type="submit" class="btn btn-sm btn-outline-success py-0 px-1 resolve-btn"
+                    data-entry-id="{{ issue.id }}"
+                    title="Mark resolved">
+              <i class="bi bi-check-lg"></i> Resolve
+            </button>
+          </form>
+        </li>
+      {% endfor %}
+      {% if prev_issues|length > 3 %}
+        <li class="text-muted">… and {{ prev_issues|length - 3 }} more.</li>
+      {% endif %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+<!-- Page header -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h2 class="mb-0">
+      <i class="bi bi-journal-check me-2 text-primary"></i>
+      Today's Shift Log
+      <span class="text-muted fs-5 fw-normal ms-2">{{ log.shift_date.strftime('%A, %B %d, %Y') }}</span>
+    </h2>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('shift_log_list') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-clock-history me-1"></i>All Logs
+    </a>
+  </div>
+</div>
+
+<div class="row g-3">
+
+  <!-- ── Left sidebar: shift metadata ─────────────────────────────────────── -->
+  <div class="col-lg-3">
+
+    <div class="card shadow-sm mb-3">
+      <div class="card-header fw-semibold small">
+        <i class="bi bi-person-badge me-1 text-primary"></i>Shift Details
+      </div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('shift_log_update_today') }}" id="shiftMetaForm">
+
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Shift Type</label>
+            <div class="btn-group w-100" role="group">
+              <input type="radio" class="btn-check" name="shift_type" id="st_day"
+                     value="day" {% if log.shift_type == 'day' %}checked{% endif %}>
+              <label class="btn btn-outline-warning btn-sm" for="st_day">Day</label>
+
+              <input type="radio" class="btn-check" name="shift_type" id="st_swing"
+                     value="swing" {% if log.shift_type == 'swing' %}checked{% endif %}>
+              <label class="btn btn-outline-info btn-sm" for="st_swing">Swing</label>
+
+              <input type="radio" class="btn-check" name="shift_type" id="st_night"
+                     value="night" {% if log.shift_type == 'night' %}checked{% endif %}>
+              <label class="btn btn-outline-dark btn-sm" for="st_night">Night</label>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="tech_name" class="form-label small fw-semibold">Technician Name</label>
+            <input type="text" id="tech_name" name="technician_name"
+                   class="form-control form-control-sm"
+                   placeholder="Your name…"
+                   value="{{ log.technician_name or '' }}">
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Jobs Started</label>
+              <input type="number" name="jobs_started" class="form-control form-control-sm"
+                     min="0" value="{{ log.jobs_started or 0 }}">
+            </div>
+            <div class="col-6">
+              <label class="form-label small fw-semibold">Jobs Done</label>
+              <input type="number" name="jobs_completed" class="form-control form-control-sm"
+                     min="0" value="{{ log.jobs_completed or 0 }}">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="shift_summary" class="form-label small fw-semibold">Shift Summary</label>
+            <textarea id="shift_summary" name="summary" rows="3"
+                      class="form-control form-control-sm"
+                      placeholder="Brief summary of the shift…">{{ log.summary or '' }}</textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-sm w-100">
+            <i class="bi bi-save me-1"></i>Save Details
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Quick stats card -->
+    <div class="card shadow-sm mb-3">
+      <div class="card-body py-2 px-3">
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="text-muted">Entries logged</span>
+          <strong id="sidebarEntryCount">{{ log.entry_count }}</strong>
+        </div>
+        <div class="d-flex justify-content-between small mb-1">
+          <span class="text-muted">Open issues</span>
+          <strong class="text-danger" id="sidebarIssueCount">{{ log.issue_count }}</strong>
+        </div>
+        <div class="d-flex justify-content-between small">
+          <span class="text-muted">Jobs completed</span>
+          <strong class="text-success">{{ log.jobs_completed or 0 }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Handoff notes -->
+    <div class="card shadow-sm border-warning">
+      <div class="card-header fw-semibold small bg-warning text-dark">
+        <i class="bi bi-arrow-right-circle-fill me-1"></i>Handoff Notes
+      </div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('shift_log_close', log_id=log.id) }}" id="handoffForm">
+          <textarea name="handoff_notes" rows="5" class="form-control form-control-sm mb-2"
+                    placeholder="Notes for the next shift…&#10;Open issues, pending tasks, equipment status…"
+                    id="handoffNotes">{{ log.handoff_notes or '' }}</textarea>
+          <input type="hidden" name="summary" id="handoffSummaryHidden">
+          <button type="submit" class="btn btn-warning btn-sm w-100 text-dark fw-semibold"
+                  onclick="document.getElementById('handoffSummaryHidden').value = document.getElementById('shift_summary').value;">
+            <i class="bi bi-door-open me-1"></i>Close Shift &amp; Handoff
+          </button>
+        </form>
+        <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2"
+                id="autoFillHandoff">
+          <i class="bi bi-magic me-1"></i>Auto-fill from issues
+        </button>
+      </div>
+    </div>
+
+  </div><!-- /col sidebar -->
+
+  <!-- ── Main feed area ───────────────────────────────────────────────────── -->
+  <div class="col-lg-9">
+
+    <!-- Open issues section (entries of type issue that are unresolved, from today) -->
+    {% set open_today = log.entries | selectattr('entry_type', 'equalto', 'issue') | selectattr('is_resolved', 'equalto', false) | list %}
+    {% if open_today %}
+    <div class="card border-danger shadow-sm mb-3" id="openIssuesSection">
+      <div class="card-header bg-danger text-white fw-semibold d-flex align-items-center gap-2">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        Open Issues — {{ open_today|length }} unresolved
+      </div>
+      <div class="list-group list-group-flush" id="openIssuesList">
+        {% for entry in open_today %}
+        <div class="list-group-item list-group-item-danger d-flex gap-2 align-items-start entry-card"
+             id="entry-{{ entry.id }}">
+          <i class="bi {{ entry.entry_type_icon }} text-danger mt-1 flex-shrink-0"></i>
+          <div class="flex-grow-1">
+            <div class="small text-muted mb-1">
+              {{ entry.created_at.strftime('%H:%M') }}
+              {% if entry.priority == 'urgent' %}
+                <span class="badge bg-danger ms-1">URGENT</span>
+              {% endif %}
+              {% if entry.lens %}
+                <span class="badge bg-secondary ms-1">
+                  <i class="bi bi-layers me-1"></i>
+                  Drawer {{ entry.lens.drawer_location }} — {{ entry.lens.material }}
+                </span>
+              {% endif %}
+            </div>
+            <div>{{ entry.content }}</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0 resolve-btn"
+                  data-entry-id="{{ entry.id }}" title="Mark resolved">
+            <i class="bi bi-check-lg"></i>
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div id="openIssuesSection" class="d-none">
+      <div class="card border-danger shadow-sm mb-3">
+        <div class="card-header bg-danger text-white fw-semibold">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>Open Issues
+        </div>
+        <div class="list-group list-group-flush" id="openIssuesList"></div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Live entry feed -->
+    <div class="card shadow-sm mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">
+          <i class="bi bi-activity me-1 text-primary"></i>Shift Feed
+        </span>
+        <span class="badge bg-secondary" id="feedBadge">{{ log.entry_count }} entries</span>
+      </div>
+
+      <div id="entryFeed" class="list-group list-group-flush">
+        {% if log.entries %}
+          {% for entry in log.entries | reverse %}
+          <div class="list-group-item d-flex gap-2 align-items-start py-2 entry-card
+                      {% if entry.is_resolved %}opacity-50{% endif %}"
+               id="entry-{{ entry.id }}">
+            <span class="badge bg-{{ entry.entry_type_color }} flex-shrink-0 mt-1 d-flex align-items-center"
+                  style="min-width:28px;justify-content:center;">
+              <i class="bi {{ entry.entry_type_icon }}"></i>
+            </span>
+            <div class="flex-grow-1 min-width-0">
+              <div class="d-flex align-items-center gap-2 flex-wrap small text-muted mb-1">
+                <span class="font-monospace">{{ entry.created_at.strftime('%H:%M') }}</span>
+                <span class="badge bg-{{ entry.entry_type_color }} bg-opacity-25 text-{{ entry.entry_type_color }}" style="font-size:0.7rem;">
+                  {{ entry.entry_type | replace('_', ' ') | title }}
+                </span>
+                {% if entry.priority == 'urgent' %}
+                  <span class="badge bg-danger" style="font-size:0.7rem;">URGENT</span>
+                {% endif %}
+                {% if entry.lens %}
+                  <span class="badge bg-secondary bg-opacity-25 text-secondary" style="font-size:0.7rem;">
+                    <i class="bi bi-layers me-1"></i>
+                    Drawer {{ entry.lens.drawer_location }} — {{ entry.lens.material }}
+                  </span>
+                {% endif %}
+                {% if entry.is_resolved %}
+                  <span class="badge bg-success bg-opacity-25 text-success" style="font-size:0.7rem;">
+                    <i class="bi bi-check-circle me-1"></i>Resolved
+                  </span>
+                {% endif %}
+              </div>
+              <div class="entry-content">{{ entry.content }}</div>
+            </div>
+            <div class="d-flex flex-column gap-1 flex-shrink-0">
+              <button type="button"
+                      class="btn btn-sm {% if entry.is_resolved %}btn-outline-secondary{% else %}btn-outline-success{% endif %} py-0 px-1 resolve-btn"
+                      data-entry-id="{{ entry.id }}"
+                      title="{% if entry.is_resolved %}Mark unresolved{% else %}Mark resolved{% endif %}">
+                <i class="bi {% if entry.is_resolved %}bi-arrow-counterclockwise{% else %}bi-check-lg{% endif %}"></i>
+              </button>
+              <button type="button"
+                      class="btn btn-sm btn-outline-danger py-0 px-1 delete-btn"
+                      data-entry-id="{{ entry.id }}"
+                      title="Delete entry">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="list-group-item text-center text-muted py-4" id="emptyFeed">
+            <i class="bi bi-journal-plus fs-2 d-block mb-2 opacity-50"></i>
+            No entries yet. Add your first note below.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Quick entry form -->
+    <div class="card shadow-sm border-primary" id="entryForm">
+      <div class="card-header fw-semibold text-primary">
+        <i class="bi bi-plus-circle me-1"></i>Add Entry
+      </div>
+      <div class="card-body">
+        <!-- Entry type selector -->
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Entry Type</label>
+          <div class="d-flex gap-2 flex-wrap" id="typeSelector">
+            <button type="button" class="btn btn-sm btn-outline-secondary type-btn active"
+                    data-type="note" data-color="secondary">
+              <i class="bi bi-journal-text me-1"></i>Note
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger type-btn"
+                    data-type="issue" data-color="danger">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>Issue
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-warning type-btn"
+                    data-type="reorder" data-color="warning">
+              <i class="bi bi-box-seam me-1"></i>Reorder
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-success type-btn"
+                    data-type="received" data-color="success">
+              <i class="bi bi-check-circle-fill me-1"></i>Received
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-warning type-btn"
+                    data-type="quality" data-color="warning">
+              <i class="bi bi-shield-exclamation me-1"></i>Quality
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-info type-btn"
+                    data-type="equipment" data-color="info">
+              <i class="bi bi-tools me-1"></i>Equipment
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary type-btn"
+                    data-type="job_note" data-color="primary">
+              <i class="bi bi-clipboard2-check me-1"></i>Job Note
+            </button>
+          </div>
+        </div>
+
+        <!-- Priority selector (shown for issues) -->
+        <div class="mb-3" id="priorityRow" style="display:none!important;">
+          <label class="form-label small fw-semibold">Priority</label>
+          <div class="btn-group btn-group-sm" role="group">
+            <input type="radio" class="btn-check" name="priorityRadio" id="prio_normal" value="normal" checked>
+            <label class="btn btn-outline-secondary" for="prio_normal">Normal</label>
+            <input type="radio" class="btn-check" name="priorityRadio" id="prio_urgent" value="urgent">
+            <label class="btn btn-outline-danger" for="prio_urgent">Urgent</label>
+            <input type="radio" class="btn-check" name="priorityRadio" id="prio_low" value="low">
+            <label class="btn btn-outline-secondary" for="prio_low">Low</label>
+          </div>
+        </div>
+
+        <!-- Content textarea -->
+        <div class="mb-3">
+          <label for="entryContent" class="form-label small fw-semibold">Note</label>
+          <textarea id="entryContent" rows="3" class="form-control"
+                    placeholder="Describe what happened, what was noticed, what needs attention…"
+                    autofocus></textarea>
+          <div class="invalid-feedback">Please enter a note before submitting.</div>
+        </div>
+
+        <!-- Optional lens link -->
+        <div class="mb-3">
+          <label for="lensLink" class="form-label small fw-semibold">
+            Link to Lens Blank <span class="text-muted fw-normal">(optional)</span>
+          </label>
+          <select id="lensLink" class="form-select form-select-sm">
+            <option value="">— No lens linked —</option>
+            {% for lens in lenses %}
+            <option value="{{ lens.id }}">
+              Drawer {{ lens.drawer_location }} — {{ lens.material }}
+              BC {{ "%.2f"|format(lens.base_curve) }}
+              ({{ lens.power_range_display }})
+              [{{ lens.quantity }} in stock]
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center">
+          <span class="text-muted small" id="submitStatus"></span>
+          <button type="button" class="btn btn-primary" id="submitEntry">
+            <i class="bi bi-send me-1"></i>Add to Log
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /col main -->
+</div><!-- /row -->
+{% endblock %}
+
+{% block scripts %}
+<style>
+  .entry-card { border-left: 3px solid transparent; }
+  .entry-card:has(.badge.bg-danger) { border-left-color: #dc3545; }
+  .entry-card:has(.badge.bg-success) { border-left-color: #198754; }
+  .entry-card:has(.badge.bg-primary) { border-left-color: #0d6efd; }
+  .entry-card:has(.badge.bg-warning) { border-left-color: #ffc107; }
+  .entry-card:has(.badge.bg-info) { border-left-color: #0dcaf0; }
+  .type-btn.active { box-shadow: inset 0 0 0 2px currentColor; }
+  #entryContent:focus { border-color: #0d6efd; }
+  .opacity-50 { opacity: 0.5; }
+</style>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── State ──────────────────────────────────────────────────────────────── */
+  let selectedType  = 'note';
+  let entryCount    = {{ log.entry_count }};
+  let issueCount    = {{ log.issue_count }};
+
+  /* ── DOM refs ────────────────────────────────────────────────────────────── */
+  const feed          = document.getElementById('entryFeed');
+  const feedBadge     = document.getElementById('feedBadge');
+  const sidebarCount  = document.getElementById('sidebarEntryCount');
+  const sidebarIssue  = document.getElementById('sidebarIssueCount');
+  const contentArea   = document.getElementById('entryContent');
+  const lensSelect    = document.getElementById('lensLink');
+  const submitBtn     = document.getElementById('submitEntry');
+  const submitStatus  = document.getElementById('submitStatus');
+  const emptyFeed     = document.getElementById('emptyFeed');
+  const openSection   = document.getElementById('openIssuesSection');
+  const openList      = document.getElementById('openIssuesList');
+  const typeBtns      = document.querySelectorAll('.type-btn');
+  const priorityRow   = document.getElementById('priorityRow');
+  const handoffBtn    = document.getElementById('autoFillHandoff');
+  const handoffNotes  = document.getElementById('handoffNotes');
+
+  /* ── Type selector ───────────────────────────────────────────────────────── */
+  typeBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      typeBtns.forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      selectedType = btn.dataset.type;
+      priorityRow.style.setProperty('display', selectedType === 'issue' ? 'block' : 'none', 'important');
+      contentArea.focus();
+    });
+  });
+
+  /* ── Build entry HTML ────────────────────────────────────────────────────── */
+  const TYPE_ICONS = {
+    note:      'bi-journal-text',
+    issue:     'bi-exclamation-triangle-fill',
+    reorder:   'bi-box-seam',
+    received:  'bi-check-circle-fill',
+    quality:   'bi-shield-exclamation',
+    equipment: 'bi-tools',
+    job_note:  'bi-clipboard2-check',
+  };
+  const TYPE_COLORS = {
+    note:      'secondary',
+    issue:     'danger',
+    reorder:   'warning',
+    received:  'success',
+    quality:   'warning',
+    equipment: 'info',
+    job_note:  'primary',
+  };
+
+  function buildEntryHTML(entry) {
+    const icon  = entry.entry_type_icon  || TYPE_ICONS[entry.entry_type]  || 'bi-dot';
+    const color = entry.entry_type_color || TYPE_COLORS[entry.entry_type] || 'secondary';
+    const typeLabel = entry.entry_type.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const lensHtml = entry.lens_label
+      ? `<span class="badge bg-secondary bg-opacity-25 text-secondary" style="font-size:0.7rem;">
+           <i class="bi bi-layers me-1"></i>${entry.lens_label}
+         </span>`
+      : '';
+    const urgentHtml = entry.priority === 'urgent'
+      ? `<span class="badge bg-danger" style="font-size:0.7rem;">URGENT</span>`
+      : '';
+
+    return `
+      <div class="list-group-item d-flex gap-2 align-items-start py-2 entry-card" id="entry-${entry.id}">
+        <span class="badge bg-${color} flex-shrink-0 mt-1 d-flex align-items-center" style="min-width:28px;justify-content:center;">
+          <i class="bi ${icon}"></i>
+        </span>
+        <div class="flex-grow-1 min-width-0">
+          <div class="d-flex align-items-center gap-2 flex-wrap small text-muted mb-1">
+            <span class="font-monospace">${entry.created_at}</span>
+            <span class="badge bg-${color} bg-opacity-25 text-${color}" style="font-size:0.7rem;">${typeLabel}</span>
+            ${urgentHtml}
+            ${lensHtml}
+          </div>
+          <div class="entry-content">${escapeHtml(entry.content)}</div>
+        </div>
+        <div class="d-flex flex-column gap-1 flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-outline-success py-0 px-1 resolve-btn"
+                  data-entry-id="${entry.id}" title="Mark resolved">
+            <i class="bi bi-check-lg"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 delete-btn"
+                  data-entry-id="${entry.id}" title="Delete entry">
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
+      </div>`;
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  /* ── Submit new entry ────────────────────────────────────────────────────── */
+  submitBtn.addEventListener('click', function () {
+    const content = contentArea.value.trim();
+    if (!content) {
+      contentArea.classList.add('is-invalid');
+      contentArea.focus();
+      return;
+    }
+    contentArea.classList.remove('is-invalid');
+
+    const priorityChecked = document.querySelector('input[name="priorityRadio"]:checked');
+    const priority = priorityChecked ? priorityChecked.value : 'normal';
+    const lens_id = lensSelect.value || null;
+
+    submitBtn.disabled = true;
+    submitStatus.textContent = 'Saving…';
+
+    fetch('{{ url_for("shift_log_add_entry") }}', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        content: content,
+        entry_type: selectedType,
+        priority: priority,
+        lens_id: lens_id,
+      }),
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.error) {
+        submitStatus.textContent = data.error;
+        submitBtn.disabled = false;
+        return;
+      }
+
+      /* Remove empty-state placeholder */
+      if (emptyFeed) emptyFeed.remove();
+
+      /* Prepend new entry to feed */
+      feed.insertAdjacentHTML('afterbegin', buildEntryHTML(data.entry));
+
+      /* If it's an issue, also add to open issues panel */
+      if (selectedType === 'issue') {
+        issueCount++;
+        sidebarIssue.textContent = issueCount;
+        openSection.classList.remove('d-none');
+        const issueHtml = `
+          <div class="list-group-item list-group-item-danger d-flex gap-2 align-items-start entry-card"
+               id="open-entry-${data.entry.id}">
+            <i class="bi bi-exclamation-triangle-fill text-danger mt-1 flex-shrink-0"></i>
+            <div class="flex-grow-1 small">${escapeHtml(data.entry.content)}</div>
+            <button type="button" class="btn btn-sm btn-outline-success flex-shrink-0 resolve-btn"
+                    data-entry-id="${data.entry.id}" title="Mark resolved">
+              <i class="bi bi-check-lg"></i> Resolve
+            </button>
+          </div>`;
+        openList.insertAdjacentHTML('beforeend', issueHtml);
+      }
+
+      /* Update counts */
+      entryCount++;
+      feedBadge.textContent = entryCount + ' ' + (entryCount === 1 ? 'entry' : 'entries');
+      sidebarCount.textContent = entryCount;
+
+      /* Reset form */
+      contentArea.value = '';
+      lensSelect.value = '';
+      submitStatus.textContent = 'Entry added.';
+      submitBtn.disabled = false;
+      setTimeout(function () { submitStatus.textContent = ''; }, 2000);
+    })
+    .catch(function () {
+      submitStatus.textContent = 'Error saving entry. Try again.';
+      submitBtn.disabled = false;
+    });
+  });
+
+  /* ── Ctrl+Enter submits ──────────────────────────────────────────────────── */
+  contentArea.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      submitBtn.click();
+    }
+  });
+
+  /* ── Resolve / unresolve entry ───────────────────────────────────────────── */
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.resolve-btn');
+    if (!btn) return;
+    const entryId = btn.dataset.entryId;
+    if (!entryId) return;
+
+    fetch(`/shift-log/entry/${entryId}/resolve`, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      /* Toggle opacity in main feed */
+      const mainCard = document.getElementById('entry-' + entryId);
+      if (mainCard) {
+        mainCard.classList.toggle('opacity-50', data.is_resolved);
+        const resolveBtn = mainCard.querySelector('.resolve-btn');
+        if (resolveBtn) {
+          resolveBtn.className = 'btn btn-sm py-0 px-1 ' +
+            (data.is_resolved ? 'btn-outline-secondary' : 'btn-outline-success');
+          resolveBtn.querySelector('i').className = 'bi ' +
+            (data.is_resolved ? 'bi-arrow-counterclockwise' : 'bi-check-lg');
+          resolveBtn.title = data.is_resolved ? 'Mark unresolved' : 'Mark resolved';
+        }
+      }
+      /* Remove from open issues panel if resolved */
+      const openCard = document.getElementById('open-entry-' + entryId);
+      if (openCard && data.is_resolved) {
+        openCard.remove();
+        issueCount = Math.max(0, issueCount - 1);
+        sidebarIssue.textContent = issueCount;
+        if (openList && openList.children.length === 0) {
+          openSection.classList.add('d-none');
+        }
+      }
+    });
+  });
+
+  /* ── Delete entry ────────────────────────────────────────────────────────── */
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.delete-btn');
+    if (!btn) return;
+    const entryId = btn.dataset.entryId;
+    if (!entryId) return;
+    if (!confirm('Delete this entry?')) return;
+
+    fetch(`/shift-log/entry/${entryId}`, { method: 'DELETE' })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data.ok) return;
+      const card = document.getElementById('entry-' + entryId);
+      if (card) card.remove();
+      const openCard = document.getElementById('open-entry-' + entryId);
+      if (openCard) { openCard.remove(); }
+      entryCount = Math.max(0, entryCount - 1);
+      feedBadge.textContent = entryCount + ' ' + (entryCount === 1 ? 'entry' : 'entries');
+      sidebarCount.textContent = entryCount;
+      if (entryCount === 0) {
+        feed.innerHTML = '<div class="list-group-item text-center text-muted py-4" id="emptyFeed">' +
+          '<i class="bi bi-journal-plus fs-2 d-block mb-2 opacity-50"></i>No entries yet.</div>';
+      }
+    });
+  });
+
+  /* ── Auto-fill handoff notes ─────────────────────────────────────────────── */
+  if (handoffBtn) {
+    handoffBtn.addEventListener('click', function () {
+      fetch('{{ url_for("api_shift_log_today") }}')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        const lines = [];
+        (data.entries || []).forEach(function (e) {
+          if (e.entry_type === 'issue' && !e.is_resolved) {
+            lines.push('[OPEN ISSUE] ' + e.content);
+          } else if (e.priority === 'urgent') {
+            lines.push('[URGENT] ' + e.content);
+          }
+        });
+        if (lines.length) {
+          handoffNotes.value = lines.join('\n');
+        } else {
+          handoffNotes.value = 'No open issues or urgent items for this shift.';
+        }
+      });
+    });
+  }
+
+})();
+</script>
+{% endblock %}

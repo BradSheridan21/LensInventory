@@ -1,0 +1,1026 @@
+{% extends "base.html" %}
+
+{% block title %}LENS STOCK EXCHANGE{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* BLOOMBERG TERMINAL AESTHETIC */
+  body[data-page="exchange"] {
+    background: #0a0a0a !important;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace !important;
+  }
+
+  .exchange-wrapper {
+    background: #0a0a0a;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: #c0c0c0;
+    padding: 0;
+  }
+
+  /* TICKER TAPE */
+  .ticker-tape {
+    background: #1a1a1a;
+    border-top: 2px solid #ff6600;
+    border-bottom: 2px solid #ff6600;
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 6px 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 0 20px rgba(255, 102, 0, 0.3);
+  }
+
+  .ticker-tape-inner {
+    display: inline-block;
+    animation: ticker-scroll 60s linear infinite;
+  }
+
+  .ticker-item {
+    display: inline-block;
+    margin: 0 20px;
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  .ticker-item.up { color: #00ff88; }
+  .ticker-item.down { color: #ff4444; }
+  .ticker-item.critical { color: #ff0000; animation: blink 0.5s infinite; }
+
+  @keyframes ticker-scroll {
+    0% { transform: translateX(100vw); }
+    100% { transform: translateX(-100%); }
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* HEADER */
+  .exchange-header {
+    background: linear-gradient(180deg, #111 0%, #0a0a0a 100%);
+    border-bottom: 1px solid #ff6600;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .exchange-logo {
+    font-size: 24px;
+    font-weight: 900;
+    color: #ff6600;
+    letter-spacing: 4px;
+    text-shadow: 0 0 20px rgba(255, 102, 0, 0.8);
+  }
+
+  .exchange-logo span { color: #fff; }
+
+  .market-clock {
+    font-size: 22px;
+    color: #00ff88;
+    font-weight: bold;
+    text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+  }
+
+  .market-status {
+    background: #00ff88;
+    color: #000;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: bold;
+    border-radius: 2px;
+    animation: pulse-glow 2s infinite;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 5px rgba(0,255,136,0.5); }
+    50% { box-shadow: 0 0 15px rgba(0,255,136,1); }
+  }
+
+  /* MARKET INDICES BAR */
+  .indices-bar {
+    background: #111;
+    border-bottom: 1px solid #333;
+    padding: 8px 20px;
+    display: flex;
+    gap: 30px;
+    overflow-x: auto;
+  }
+
+  .index-widget {
+    text-align: center;
+    min-width: 120px;
+  }
+
+  .index-name {
+    font-size: 10px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .index-value {
+    font-size: 18px;
+    font-weight: bold;
+    color: #fff;
+  }
+
+  .index-change.up { color: #00ff88; }
+  .index-change.down { color: #ff4444; }
+
+  /* FEAR/GREED GAUGE */
+  .fear-greed {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .fear-greed-bar {
+    width: 120px;
+    height: 8px;
+    background: linear-gradient(90deg, #ff0000, #ff6600, #ffff00, #00ff88);
+    border-radius: 4px;
+    position: relative;
+    margin: 4px 0;
+  }
+
+  .fear-greed-needle {
+    position: absolute;
+    top: -4px;
+    width: 4px;
+    height: 16px;
+    background: #fff;
+    border-radius: 2px;
+    transform: translateX(-2px);
+    transition: left 1s ease;
+  }
+
+  /* MAIN LAYOUT */
+  .exchange-body {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 0;
+    height: calc(100vh - 160px);
+    overflow: hidden;
+  }
+
+  /* LEFT: WATCHLIST / MARKET TABLE */
+  .market-table-panel {
+    overflow-y: auto;
+    border-right: 1px solid #333;
+  }
+
+  .market-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .market-table thead th {
+    background: #111;
+    color: #888;
+    padding: 8px 10px;
+    text-align: right;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border-bottom: 2px solid #ff6600;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    cursor: pointer;
+  }
+
+  .market-table thead th:first-child,
+  .market-table thead th:nth-child(2) { text-align: left; }
+
+  .market-table thead th:hover { color: #ff6600; }
+
+  .market-table tbody tr {
+    border-bottom: 1px solid #1a1a1a;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .market-table tbody tr:hover { background: #1a1a1a; }
+  .market-table tbody tr.selected { background: #1f1f00 !important; border-left: 3px solid #ff6600; }
+
+  .market-table td {
+    padding: 7px 10px;
+    text-align: right;
+    font-family: 'Courier New', monospace;
+  }
+
+  .market-table td:first-child,
+  .market-table td:nth-child(2) { text-align: left; }
+
+  .symbol-cell {
+    font-weight: bold;
+    color: #ff6600;
+    font-size: 13px;
+  }
+
+  .name-cell {
+    color: #aaa;
+    font-size: 11px;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .price-cell {
+    color: #fff;
+    font-weight: bold;
+    font-size: 14px;
+  }
+
+  .change-cell.up { color: #00ff88; }
+  .change-cell.down { color: #ff4444; }
+
+  .signal-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: bold;
+    border-radius: 2px;
+    letter-spacing: 1px;
+  }
+
+  .signal-BUY { background: #003300; color: #00ff88; border: 1px solid #00ff88; }
+  .signal-SELL { background: #330000; color: #ff4444; border: 1px solid #ff4444; }
+  .signal-HOLD { background: #332200; color: #ffd700; border: 1px solid #ffd700; }
+  .signal-CRITICAL { background: #ff0000; color: #fff; animation: blink 0.5s infinite; }
+
+  .rsi-cell {
+    position: relative;
+  }
+
+  .rsi-bar {
+    height: 3px;
+    background: #333;
+    border-radius: 2px;
+    margin-top: 3px;
+  }
+
+  .rsi-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+
+  .qty-cell {
+    color: #fff;
+  }
+
+  .qty-cell.low { color: #ff6600; }
+  .qty-cell.critical { color: #ff0000; font-weight: bold; }
+
+  /* SPARKLINE */
+  .sparkline-cell canvas {
+    display: block;
+  }
+
+  /* RIGHT PANEL: DETAIL VIEW */
+  .detail-panel {
+    background: #0d0d0d;
+    overflow-y: auto;
+    padding: 0;
+  }
+
+  .detail-header {
+    background: #111;
+    border-bottom: 1px solid #ff6600;
+    padding: 15px;
+  }
+
+  .detail-symbol {
+    font-size: 28px;
+    font-weight: 900;
+    color: #ff6600;
+  }
+
+  .detail-name {
+    color: #888;
+    font-size: 12px;
+    margin-top: 2px;
+  }
+
+  .detail-price {
+    font-size: 36px;
+    font-weight: bold;
+    color: #fff;
+    margin: 10px 0 5px;
+  }
+
+  .detail-change {
+    font-size: 18px;
+    font-weight: bold;
+  }
+
+  .chart-container {
+    padding: 15px;
+    border-bottom: 1px solid #222;
+  }
+
+  .detail-stats {
+    padding: 15px;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid #1a1a1a;
+    font-size: 12px;
+  }
+
+  .stat-label { color: #666; }
+  .stat-value { color: #e0e0e0; font-weight: bold; }
+
+  .order-book {
+    padding: 15px;
+    border-top: 1px solid #222;
+  }
+
+  .order-book-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #888;
+    margin-bottom: 10px;
+  }
+
+  .ob-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    padding: 3px 0;
+    position: relative;
+  }
+
+  .ob-bar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    opacity: 0.15;
+    border-radius: 2px;
+  }
+
+  .ob-bar.buy { background: #00ff88; left: 0; right: auto; }
+  .ob-bar.sell { background: #ff4444; }
+
+  .action-buttons {
+    padding: 15px;
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn-exchange {
+    flex: 1;
+    padding: 10px;
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    font-size: 13px;
+    letter-spacing: 2px;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .btn-buy {
+    background: #003300;
+    color: #00ff88;
+    border: 1px solid #00ff88;
+  }
+
+  .btn-buy:hover {
+    background: #00ff88;
+    color: #000;
+  }
+
+  .btn-view {
+    background: #1a1a00;
+    color: #ffd700;
+    border: 1px solid #ffd700;
+  }
+
+  .btn-view:hover {
+    background: #ffd700;
+    color: #000;
+  }
+
+  /* MINI CHART */
+  .mini-chart {
+    width: 80px;
+    height: 28px;
+  }
+
+  /* MARKET MOVERS */
+  .movers-section {
+    padding: 10px 15px;
+    border-bottom: 1px solid #222;
+  }
+
+  .movers-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #666;
+    margin-bottom: 8px;
+  }
+
+  .mover-item {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    padding: 3px 0;
+  }
+
+  /* MARKET NEWS FEED */
+  .news-feed {
+    padding: 10px 15px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .news-item {
+    padding: 6px 0;
+    border-bottom: 1px solid #1a1a1a;
+    font-size: 11px;
+    color: #999;
+    line-height: 1.4;
+  }
+
+  .news-item .news-time {
+    color: #ff6600;
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+
+  .news-item .news-urgent { color: #ff4444; font-weight: bold; }
+
+  /* LOADING OVERLAY */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: #0a0a0a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    transition: opacity 0.5s;
+  }
+
+  .loading-logo {
+    font-size: 48px;
+    font-weight: 900;
+    color: #ff6600;
+    letter-spacing: 8px;
+    text-shadow: 0 0 40px rgba(255,102,0,0.8);
+    animation: pulse-glow 1s infinite;
+  }
+
+  .loading-bar {
+    width: 300px;
+    height: 3px;
+    background: #333;
+    margin-top: 20px;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .loading-fill {
+    height: 100%;
+    background: #ff6600;
+    border-radius: 2px;
+    animation: loading-anim 1.5s ease-out forwards;
+  }
+
+  @keyframes loading-anim {
+    0% { width: 0; }
+    100% { width: 100%; }
+  }
+
+  .loading-text {
+    color: #666;
+    font-size: 13px;
+    margin-top: 15px;
+    animation: loading-text 0.5s infinite;
+  }
+
+  /* FLASH EFFECT ON UPDATE */
+  .flash-up {
+    animation: flash-green 0.6s ease;
+  }
+
+  .flash-down {
+    animation: flash-red 0.6s ease;
+  }
+
+  @keyframes flash-green {
+    0% { background: rgba(0, 255, 136, 0.4); }
+    100% { background: transparent; }
+  }
+
+  @keyframes flash-red {
+    0% { background: rgba(255, 68, 68, 0.4); }
+    100% { background: transparent; }
+  }
+
+  /* TOOLTIP */
+  .ex-tooltip {
+    position: fixed;
+    background: #1a1a1a;
+    border: 1px solid #ff6600;
+    padding: 8px 12px;
+    font-size: 11px;
+    pointer-events: none;
+    z-index: 1000;
+    border-radius: 3px;
+    display: none;
+  }
+
+  /* SCROLLBAR STYLING */
+  .market-table-panel::-webkit-scrollbar,
+  .detail-panel::-webkit-scrollbar { width: 4px; }
+  .market-table-panel::-webkit-scrollbar-track,
+  .detail-panel::-webkit-scrollbar-track { background: #111; }
+  .market-table-panel::-webkit-scrollbar-thumb,
+  .detail-panel::-webkit-scrollbar-thumb { background: #ff6600; border-radius: 2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="loadingOverlay" class="loading-overlay">
+  <div class="loading-logo">LSE</div>
+  <div style="color:#888;font-size:14px;margin-top:10px;letter-spacing:3px;">LENS STOCK EXCHANGE</div>
+  <div class="loading-bar"><div class="loading-fill"></div></div>
+  <div class="loading-text">FETCHING MARKET DATA...</div>
+</div>
+
+<div class="exchange-wrapper" id="exchangeMain" style="display:none">
+  <!-- TICKER TAPE -->
+  <div class="ticker-tape">
+    <div class="ticker-tape-inner" id="tickerTape">
+      <span class="ticker-item">LOADING MARKET DATA...</span>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <div class="exchange-header">
+    <div>
+      <div class="exchange-logo">LSE <span>LENS STOCK EXCHANGE</span></div>
+      <div style="font-size:11px;color:#666;margin-top:3px">OPTICAL LAB MARKET INTELLIGENCE TERMINAL v2.0</div>
+    </div>
+    <div style="text-align:center">
+      <div class="market-clock" id="marketClock">--:--:--</div>
+      <div style="margin-top:4px"><span class="market-status">&#x25CF; MARKET OPEN</span></div>
+    </div>
+    <div style="text-align:right">
+      <a href="/" class="btn btn-sm" style="background:#1a1a1a;color:#ff6600;border:1px solid #ff6600;font-family:monospace">&larr; BACK TO LAB</a>
+      <div style="margin-top:5px;font-size:11px;color:#666">Auto-refresh: <span id="refreshCountdown">30</span>s</div>
+    </div>
+  </div>
+
+  <!-- INDICES BAR -->
+  <div class="indices-bar" id="indicesBar">
+    <div class="index-widget">
+      <div class="index-name">TOTAL MARKET CAP</div>
+      <div class="index-value" id="idx-cap">$--</div>
+      <div class="index-change" id="idx-cap-chg">--</div>
+    </div>
+    <div class="index-widget">
+      <div class="index-name">24H VOLUME</div>
+      <div class="index-value" id="idx-vol">--</div>
+      <div class="index-change up">units moved</div>
+    </div>
+    <div class="index-widget">
+      <div class="index-name">BUY SIGNALS</div>
+      <div class="index-value" style="color:#00ff88" id="idx-buy">--</div>
+      <div class="index-change" style="color:#888">lenses to reorder</div>
+    </div>
+    <div class="index-widget">
+      <div class="index-name">CRITICAL</div>
+      <div class="index-value" style="color:#ff0000" id="idx-critical">--</div>
+      <div class="index-change" style="color:#888">out of stock</div>
+    </div>
+    <div class="index-widget fear-greed">
+      <div class="index-name">FEAR/GREED INDEX</div>
+      <div class="index-value" id="idx-fg">--</div>
+      <div class="fear-greed-bar">
+        <div class="fear-greed-needle" id="fgNeedle" style="left:50%"></div>
+      </div>
+      <div style="font-size:10px;color:#888" id="fgLabel">NEUTRAL</div>
+    </div>
+    <div class="index-widget">
+      <div class="index-name">HOLD SIGNALS</div>
+      <div class="index-value" style="color:#ffd700" id="idx-hold">--</div>
+      <div class="index-change" style="color:#888">stable</div>
+    </div>
+    <div class="index-widget">
+      <div class="index-name">SELL SIGNALS</div>
+      <div class="index-value" style="color:#ff6666" id="idx-sell">--</div>
+      <div class="index-change" style="color:#888">overstocked</div>
+    </div>
+  </div>
+
+  <!-- MAIN BODY -->
+  <div class="exchange-body">
+    <!-- LEFT: MARKET TABLE -->
+    <div class="market-table-panel">
+      <table class="market-table" id="marketTable">
+        <thead>
+          <tr>
+            <th onclick="sortTable('symbol')">SYMBOL &#x2195;</th>
+            <th onclick="sortTable('name')">INSTRUMENT</th>
+            <th onclick="sortTable('price')">LAST PRICE</th>
+            <th onclick="sortTable('price_change_pct')">CHG%</th>
+            <th>CHART</th>
+            <th onclick="sortTable('volume_24h')">VOL 24H</th>
+            <th onclick="sortTable('rsi')">RSI</th>
+            <th onclick="sortTable('quantity')">QTY</th>
+            <th onclick="sortTable('signal')">SIGNAL</th>
+          </tr>
+        </thead>
+        <tbody id="marketTableBody">
+          <tr><td colspan="9" style="text-align:center;padding:40px;color:#444">Loading market data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- RIGHT: DETAIL PANEL -->
+    <div class="detail-panel" id="detailPanel">
+      <div style="padding:40px;text-align:center;color:#444;margin-top:60px">
+        <div style="font-size:48px;margin-bottom:20px">&#x1F4CA;</div>
+        <div style="font-size:14px;color:#666">Select a lens from the market table<br>to view detailed analytics</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ex-tooltip" id="exTooltip"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let marketData = null;
+let selectedTicker = null;
+let sortKey = 'market_cap';
+let sortDir = -1;
+let detailChart = null;
+let refreshInterval = 30;
+let refreshTimer = null;
+
+// Clock
+function updateClock() {
+  const now = new Date();
+  document.getElementById('marketClock').textContent =
+    now.toLocaleTimeString('en-US', {hour12: false});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Refresh countdown
+function startRefreshCountdown() {
+  let count = refreshInterval;
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => {
+    count--;
+    const el = document.getElementById('refreshCountdown');
+    if (el) el.textContent = count;
+    if (count <= 0) {
+      fetchMarketData();
+      count = refreshInterval;
+    }
+  }, 1000);
+}
+
+// Fetch market data
+async function fetchMarketData() {
+  try {
+    const resp = await fetch('/api/stock-exchange/data');
+    const data = await resp.json();
+    const isFirst = !marketData;
+    marketData = data;
+
+    if (isFirst) {
+      // Hide loading, show exchange
+      setTimeout(() => {
+        document.getElementById('loadingOverlay').style.opacity = '0';
+        setTimeout(() => {
+          document.getElementById('loadingOverlay').style.display = 'none';
+          document.getElementById('exchangeMain').style.display = 'block';
+        }, 500);
+      }, 1500);
+    }
+
+    updateUI();
+    startRefreshCountdown();
+  } catch(e) {
+    console.error('Market data fetch failed:', e);
+  }
+}
+
+function updateUI() {
+  updateIndices();
+  updateTickerTape();
+  renderTable();
+  if (selectedTicker) {
+    const ticker = marketData.tickers.find(t => t.id === selectedTicker);
+    if (ticker) renderDetailPanel(ticker);
+  }
+}
+
+function updateIndices() {
+  const m = marketData.market;
+  document.getElementById('idx-cap').textContent = '$' + formatNumber(m.total_cap);
+  document.getElementById('idx-vol').textContent = m.total_volume;
+  document.getElementById('idx-buy').textContent = m.buy_signals;
+  document.getElementById('idx-critical').textContent = m.critical_signals;
+  document.getElementById('idx-hold').textContent = m.hold_signals;
+  document.getElementById('idx-sell').textContent = m.sell_signals;
+
+  const fg = m.fear_greed_index;
+  document.getElementById('idx-fg').textContent = fg;
+  document.getElementById('fgNeedle').style.left = fg + '%';
+
+  let fgLabel = 'NEUTRAL';
+  if (fg < 20) fgLabel = 'EXTREME FEAR';
+  else if (fg < 40) fgLabel = 'FEAR';
+  else if (fg < 60) fgLabel = 'NEUTRAL';
+  else if (fg < 80) fgLabel = 'GREED';
+  else fgLabel = 'EXTREME GREED';
+  document.getElementById('fgLabel').textContent = fgLabel;
+}
+
+function updateTickerTape() {
+  const items = marketData.tickers.map(t => {
+    const chg = t.price_change_pct;
+    const cls = t.signal === 'CRITICAL' ? 'critical' : chg >= 0 ? 'up' : 'down';
+    const arrow = chg >= 0 ? '\u25b2' : '\u25bc';
+    return `<span class="ticker-item ${cls}">${t.symbol} $${t.price.toFixed(2)} ${arrow}${Math.abs(chg).toFixed(1)}% [${t.signal}]</span>`;
+  }).join(' \u2551 ');
+
+  // Duplicate for seamless loop
+  document.getElementById('tickerTape').innerHTML = items + ' \u2551 ' + items;
+}
+
+function renderTable() {
+  const tickers = [...marketData.tickers];
+
+  // Sort
+  tickers.sort((a, b) => {
+    let av = a[sortKey] || 0;
+    let bv = b[sortKey] || 0;
+    if (typeof av === 'string') return av.localeCompare(bv) * sortDir;
+    return (av - bv) * sortDir;
+  });
+
+  const tbody = document.getElementById('marketTableBody');
+  const rows = tickers.map(t => {
+    const chg = t.price_change_pct;
+    const chgClass = t.signal === 'CRITICAL' ? 'down' : chg >= 0 ? 'up' : 'down';
+    const chgArrow = chg >= 0 ? '\u25b2' : '\u25bc';
+    const qtyClass = t.quantity === 0 ? 'critical' : t.quantity <= t.reorder_point ? 'low' : '';
+
+    const rsiColor = t.rsi > 70 ? '#ff4444' : t.rsi < 30 ? '#00ff88' : '#ffd700';
+
+    return `<tr onclick="selectTicker(${t.id})" class="${selectedTicker === t.id ? 'selected' : ''}" id="row-${t.id}">
+      <td class="symbol-cell">${t.symbol}</td>
+      <td class="name-cell" title="${t.name}">${t.material}<br><span style="color:#555;font-size:10px">${t.name.split(' ').slice(1).join(' ')}</span></td>
+      <td class="price-cell">$${t.price.toFixed(2)}</td>
+      <td class="change-cell ${chgClass}">${chgArrow}${Math.abs(chg).toFixed(2)}%</td>
+      <td class="sparkline-cell"><canvas class="mini-chart" id="spark-${t.id}"></canvas></td>
+      <td style="color:#aaa">${t.volume_24h}</td>
+      <td>
+        <span style="color:${rsiColor}">${t.rsi.toFixed(1)}</span>
+        <div class="rsi-bar"><div class="rsi-fill" style="width:${t.rsi}%;background:${rsiColor}"></div></div>
+      </td>
+      <td class="qty-cell ${qtyClass}">${t.quantity}</td>
+      <td><span class="signal-badge signal-${t.signal}">${t.signal}</span></td>
+    </tr>`;
+  }).join('');
+
+  tbody.innerHTML = rows;
+
+  // Draw sparklines
+  tickers.forEach(t => {
+    const canvas = document.getElementById(`spark-${t.id}`);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const history = t.price_history;
+    const min = Math.min(...history);
+    const max = Math.max(...history);
+    const range = max - min || 1;
+    const w = 80, h = 28;
+    canvas.width = w; canvas.height = h;
+    ctx.clearRect(0, 0, w, h);
+
+    const isUp = history[history.length - 1] >= history[0];
+    ctx.strokeStyle = isUp ? '#00ff88' : '#ff4444';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    history.forEach((p, i) => {
+      const x = (i / (history.length - 1)) * w;
+      const y = h - ((p - min) / range) * (h - 4) - 2;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Fill
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fillStyle = isUp ? 'rgba(0,255,136,0.1)' : 'rgba(255,68,68,0.1)';
+    ctx.fill();
+  });
+}
+
+function selectTicker(id) {
+  selectedTicker = id;
+  const ticker = marketData.tickers.find(t => t.id === id);
+  if (!ticker) return;
+
+  // Update selected row highlight
+  document.querySelectorAll('.market-table tbody tr').forEach(r => r.classList.remove('selected'));
+  const row = document.getElementById(`row-${id}`);
+  if (row) row.classList.add('selected');
+
+  renderDetailPanel(ticker);
+}
+
+function renderDetailPanel(ticker) {
+  const chg = ticker.price_change_pct;
+  const chgColor = ticker.signal === 'CRITICAL' ? '#ff0000' : chg >= 0 ? '#00ff88' : '#ff4444';
+  const chgArrow = chg >= 0 ? '\u25b2' : '\u25bc';
+
+  const newsItems = generateNewsItems(ticker);
+
+  document.getElementById('detailPanel').innerHTML = `
+    <div class="detail-header">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="detail-symbol">${ticker.symbol}</div>
+          <div class="detail-name">${ticker.name}</div>
+          <div style="margin-top:5px;color:#888;font-size:11px">Drawer: <span style="color:#ff6600">${ticker.drawer || 'N/A'}</span></div>
+        </div>
+        <span class="signal-badge signal-${ticker.signal}" style="font-size:14px;padding:6px 14px">${ticker.signal}</span>
+      </div>
+      <div class="detail-price">$${ticker.price.toFixed(2)}</div>
+      <div class="detail-change" style="color:${chgColor}">${chgArrow} ${Math.abs(chg).toFixed(2)}% (7-day trend)</div>
+    </div>
+
+    <div class="chart-container">
+      <div style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:2px;margin-bottom:8px">7-Day Price History</div>
+      <canvas id="detailChart" height="120"></canvas>
+    </div>
+
+    <div class="movers-section">
+      <div class="movers-title">Key Metrics</div>
+      ${[
+        ['Market Cap', '$' + formatNumber(ticker.market_cap)],
+        ['RSI (14)', ticker.rsi.toFixed(1) + (ticker.rsi > 70 ? ' \u26a0 OVERBOUGHT' : ticker.rsi < 30 ? ' \u26a1 OVERSOLD' : '')],
+        ['Scarcity Index', (ticker.scarcity * 100).toFixed(1) + '%'],
+        ['30D Demand', ticker.demand_30d + ' units'],
+        ['7D Demand', ticker.demand_7d + ' units'],
+        ['Current Stock', ticker.quantity + ' units'],
+        ['Reorder Point', ticker.reorder_point + ' units'],
+        ['24H Volume', ticker.volume_24h + ' units'],
+      ].map(([label, val]) => `
+        <div class="stat-row">
+          <span class="stat-label">${label}</span>
+          <span class="stat-value">${val}</span>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="order-book">
+      <div class="order-book-title">&#x1F4F0; Market Intelligence</div>
+      <div class="news-feed">
+        ${newsItems.map(n => `
+          <div class="news-item">
+            <div class="news-time">${n.time}</div>
+            <div class="${n.urgent ? 'news-urgent' : ''}">${n.text}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="action-buttons">
+      <button class="btn-exchange btn-buy" onclick="window.location='/purchase-orders/new'">
+        &#x2B06; REORDER
+      </button>
+      <button class="btn-exchange btn-view" onclick="window.location='/history/${ticker.id}'">
+        &#x1F4CA; HISTORY
+      </button>
+    </div>
+  `;
+
+  // Draw detail chart
+  const ctx = document.getElementById('detailChart').getContext('2d');
+  if (detailChart) detailChart.destroy();
+
+  const labels = ['7d', '6d', '5d', '4d', '3d', '2d', '1d', 'Now'];
+  const isUp = ticker.price_history[ticker.price_history.length - 1] >= ticker.price_history[0];
+  const lineColor = isUp ? '#00ff88' : '#ff4444';
+
+  detailChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: ticker.price_history,
+        borderColor: lineColor,
+        backgroundColor: isUp ? 'rgba(0,255,136,0.1)' : 'rgba(255,68,68,0.1)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 3,
+        pointBackgroundColor: lineColor,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#1a1a1a' }, ticks: { color: '#666', font: { family: 'Courier New', size: 10 } } },
+        y: {
+          grid: { color: '#1a1a1a' },
+          ticks: { color: '#666', font: { family: 'Courier New', size: 10 }, callback: v => '$' + v.toFixed(2) }
+        }
+      }
+    }
+  });
+}
+
+function generateNewsItems(ticker) {
+  const now = new Date();
+  const fmtTime = (minsAgo) => {
+    const t = new Date(now - minsAgo * 60000);
+    return t.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', hour12: false});
+  };
+
+  const items = [];
+
+  if (ticker.signal === 'CRITICAL') {
+    items.push({ time: fmtTime(2), text: `CRITICAL: ${ticker.symbol} has ZERO inventory. Immediate reorder required.`, urgent: true });
+  }
+  if (ticker.signal === 'BUY') {
+    items.push({ time: fmtTime(5), text: `BUY SIGNAL: ${ticker.symbol} demand pressure at ${(ticker.scarcity * 100).toFixed(0)}% scarcity. RSI ${ticker.rsi.toFixed(0)} indicates strong demand.`, urgent: false });
+  }
+  if (ticker.rsi > 70) {
+    items.push({ time: fmtTime(12), text: `RSI ALERT: ${ticker.symbol} RSI at ${ticker.rsi.toFixed(1)} -- overbought territory, high consumption rate.`, urgent: false });
+  }
+  if (ticker.rsi < 30) {
+    items.push({ time: fmtTime(18), text: `RSI: ${ticker.symbol} RSI at ${ticker.rsi.toFixed(1)} -- low activity, possible overstock situation.`, urgent: false });
+  }
+  if (ticker.demand_7d > ticker.demand_30d / 4 * 1.5) {
+    items.push({ time: fmtTime(30), text: `SURGE: ${ticker.symbol} 7-day demand (${ticker.demand_7d}) exceeds weekly average -- possible rush order pattern.`, urgent: false });
+  }
+  if (ticker.quantity <= ticker.reorder_point && ticker.quantity > 0) {
+    items.push({ time: fmtTime(45), text: `LOW STOCK: ${ticker.symbol} at ${ticker.quantity} units, below reorder point of ${ticker.reorder_point}.`, urgent: true });
+  }
+
+  items.push({ time: fmtTime(60), text: `Market data for ${ticker.symbol} updated. 30-day consumption: ${ticker.demand_30d} units.`, urgent: false });
+  items.push({ time: fmtTime(90), text: `${ticker.material} category showing ${ticker.price_change_pct > 0 ? 'increased' : 'decreased'} demand vs prior period.`, urgent: false });
+
+  return items.slice(0, 6);
+}
+
+function sortTable(key) {
+  if (sortKey === key) sortDir *= -1;
+  else { sortKey = key; sortDir = -1; }
+  renderTable();
+}
+
+function formatNumber(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(2) + 'K';
+  return n.toFixed(2);
+}
+
+// Init
+fetchMarketData();
+
+// SocketIO updates
+if (typeof io !== 'undefined') {
+  const socket = io();
+  socket.on('lab_event', (event) => {
+    if (['stock_adjusted', 'stock_received', 'job_pulled'].includes(event.type)) {
+      setTimeout(fetchMarketData, 1000);
+    }
+  });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,772 @@
+{% extends "base.html" %}
+
+{% block title %}Voice Commands — Lens Inventory{% endblock %}
+
+{% block content %}
+
+<style>
+  /* ── Page-level dark atmosphere ──────────────────────────────────────────── */
+  .vc-page {
+    min-height: calc(100vh - 120px);
+    background: linear-gradient(160deg, #0a0e1a 0%, #0d1117 60%, #0a0e1a 100%);
+    border-radius: 16px;
+    padding: 2rem;
+    color: #e6edf3;
+  }
+
+  /* ── Mic button ───────────────────────────────────────────────────────────── */
+  .mic-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+  }
+
+  .mic-ripple-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 180px;
+    height: 180px;
+  }
+
+  /* Ripple rings — shown when listening */
+  .mic-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 68, 68, 0.5);
+    animation: none;
+    opacity: 0;
+  }
+  .mic-ring-1 { width: 160px; height: 160px; }
+  .mic-ring-2 { width: 195px; height: 195px; border-color: rgba(255,68,68,0.3); }
+  .mic-ring-3 { width: 230px; height: 230px; border-color: rgba(255,68,68,0.15); }
+
+  .mic-ripple-wrapper.listening .mic-ring {
+    opacity: 1;
+  }
+  .mic-ripple-wrapper.listening .mic-ring-1 {
+    animation: ripple 1.4s ease-out infinite;
+  }
+  .mic-ripple-wrapper.listening .mic-ring-2 {
+    animation: ripple 1.4s ease-out 0.3s infinite;
+  }
+  .mic-ripple-wrapper.listening .mic-ring-3 {
+    animation: ripple 1.4s ease-out 0.6s infinite;
+  }
+
+  @keyframes ripple {
+    0%   { transform: scale(0.85); opacity: 0.7; }
+    100% { transform: scale(1.15); opacity: 0; }
+  }
+
+  .mic-btn {
+    position: relative;
+    z-index: 2;
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    border: none;
+    background: #1c2128;
+    border: 3px solid #30363d;
+    font-size: 3rem;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.1s ease, box-shadow 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    color: #e6edf3;
+    line-height: 1;
+  }
+  .mic-btn:hover {
+    background: #21262d;
+    border-color: #58a6ff;
+    transform: scale(1.05);
+  }
+  .mic-btn.listening {
+    background: #2d0a0a;
+    border-color: #ff4444;
+    box-shadow: 0 0 0 0 rgba(255,68,68,0.6), 0 4px 20px rgba(0,0,0,0.5);
+    animation: mic-glow 1.5s ease-in-out infinite;
+  }
+  .mic-btn.processing {
+    background: #1a1a00;
+    border-color: #ffaa00;
+    box-shadow: 0 0 20px rgba(255,170,0,0.3);
+  }
+  .mic-btn.done-success {
+    background: #0d2b0d;
+    border-color: #4ade80;
+    box-shadow: 0 0 20px rgba(74,222,128,0.3);
+  }
+  .mic-btn.done-error {
+    background: #2b0d0d;
+    border-color: #f87171;
+    box-shadow: 0 0 20px rgba(248,113,113,0.3);
+  }
+
+  @keyframes mic-glow {
+    0%, 100% { box-shadow: 0 0 10px rgba(255,68,68,0.5), 0 4px 20px rgba(0,0,0,0.5); }
+    50%       { box-shadow: 0 0 28px rgba(255,68,68,0.85), 0 4px 20px rgba(0,0,0,0.5); }
+  }
+
+  /* ── Status pill ──────────────────────────────────────────────────────────── */
+  .vc-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 24px;
+    padding: 6px 16px;
+    font-size: 0.85rem;
+    color: #8b949e;
+    min-width: 180px;
+    justify-content: center;
+    transition: all 0.2s ease;
+  }
+  .vc-status-pill.listening {
+    background: #2d0a0a;
+    border-color: #ff4444;
+    color: #ff4444;
+  }
+  .vc-status-pill.processing {
+    background: #1a1400;
+    border-color: #ffaa00;
+    color: #ffaa00;
+  }
+  .vc-status-pill.done-success {
+    background: #0d2b0d;
+    border-color: #4ade80;
+    color: #4ade80;
+  }
+  .vc-status-pill.done-error {
+    background: #2b0d0d;
+    border-color: #f87171;
+    color: #f87171;
+  }
+  .vc-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #444;
+    flex-shrink: 0;
+  }
+  .vc-status-pill.listening  .vc-status-dot { background: #ff4444; animation: dot-blink 0.8s ease-in-out infinite; }
+  .vc-status-pill.processing .vc-status-dot { background: #ffaa00; }
+  .vc-status-pill.done-success .vc-status-dot { background: #4ade80; }
+  .vc-status-pill.done-error   .vc-status-dot { background: #f87171; }
+
+  @keyframes dot-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Transcript display ───────────────────────────────────────────────────── */
+  .vc-transcript {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    font-size: 1.15rem;
+    color: #e6edf3;
+    min-height: 60px;
+    text-align: center;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    letter-spacing: 0.02em;
+    position: relative;
+    transition: border-color 0.2s ease;
+  }
+  .vc-transcript.active-input {
+    border-color: #58a6ff;
+    box-shadow: 0 0 0 3px rgba(88,166,255,0.15);
+  }
+  .vc-transcript .placeholder-txt { color: #444; font-style: italic; }
+
+  /* Cursor blink when listening */
+  .vc-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    background: #ff4444;
+    vertical-align: text-bottom;
+    margin-left: 2px;
+    animation: cursor-blink 0.9s step-end infinite;
+  }
+  @keyframes cursor-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+
+  /* ── Result box ───────────────────────────────────────────────────────────── */
+  .vc-result {
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    display: none;
+    border: 1px solid transparent;
+    animation: fadeInUp 0.25s ease;
+  }
+  .vc-result.success {
+    background: #0d2b0d;
+    color: #4ade80;
+    border-color: #166534;
+  }
+  .vc-result.error {
+    background: #2b0d0d;
+    color: #f87171;
+    border-color: #7f1d1d;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Text fallback input ──────────────────────────────────────────────────── */
+  .vc-text-input-row {
+    display: flex;
+    gap: 8px;
+  }
+  .vc-text-input {
+    flex: 1;
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: #e6edf3;
+    font-size: 0.9rem;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    outline: none;
+    transition: border-color 0.2s ease;
+  }
+  .vc-text-input:focus {
+    border-color: #58a6ff;
+    box-shadow: 0 0 0 3px rgba(88,166,255,0.15);
+  }
+  .vc-text-input::placeholder { color: #444; }
+  .vc-send-btn {
+    background: #1c2128;
+    border: 1px solid #30363d;
+    color: #e6edf3;
+    border-radius: 8px;
+    padding: 10px 18px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .vc-send-btn:hover {
+    background: #21262d;
+    border-color: #58a6ff;
+  }
+
+  /* ── Command history ──────────────────────────────────────────────────────── */
+  .vc-history-panel {
+    background: #0d1117;
+    border: 1px solid #21262d;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .vc-history-header {
+    background: #161b22;
+    border-bottom: 1px solid #21262d;
+    padding: 10px 16px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8b949e;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .vc-history-list {
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .vc-history-item {
+    padding: 10px 16px;
+    border-bottom: 1px solid #21262d;
+    font-size: 0.82rem;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+  }
+  .vc-history-item:last-child { border-bottom: none; }
+  .vc-history-item .cmd-text {
+    color: #58a6ff;
+    margin-bottom: 3px;
+    word-break: break-all;
+  }
+  .vc-history-item .cmd-text::before { content: '> '; color: #444; }
+  .vc-history-item .cmd-result { font-size: 0.78rem; line-height: 1.4; }
+  .vc-history-item .cmd-result.ok  { color: #4ade80; }
+  .vc-history-item .cmd-result.err { color: #f87171; }
+  .vc-history-item .cmd-time { font-size: 0.68rem; color: #444; margin-top: 2px; }
+  .vc-history-empty {
+    padding: 2rem;
+    text-align: center;
+    color: #444;
+    font-size: 0.82rem;
+    font-style: italic;
+  }
+
+  /* ── Cheat sheet panel ────────────────────────────────────────────────────── */
+  .vc-cheat-panel {
+    background: #0d1117;
+    border: 1px solid #21262d;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .vc-cheat-header {
+    background: #161b22;
+    border-bottom: 1px solid #21262d;
+    padding: 10px 16px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8b949e;
+  }
+  .vc-cheat-section { padding: 12px 16px 4px; }
+  .vc-cheat-section-title {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #58a6ff;
+    margin-bottom: 6px;
+  }
+  .vc-cheat-cmd {
+    background: #161b22;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    color: #c9d1d9;
+    margin-bottom: 4px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .vc-cheat-cmd:hover {
+    border-color: #58a6ff;
+    background: #1c2128;
+    color: #fff;
+  }
+  .vc-cheat-cmd .placeholder { color: #58a6ff; }
+
+  /* ── Not supported banner ─────────────────────────────────────────────────── */
+  .vc-unsupported {
+    background: #1a1400;
+    border: 1px solid #7d6608;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    color: #e2c74c;
+    font-size: 0.9rem;
+    display: none;
+    gap: 10px;
+    align-items: flex-start;
+  }
+
+  /* ── Section labels ───────────────────────────────────────────────────────── */
+  .vc-section-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8b949e;
+    margin-bottom: 6px;
+  }
+</style>
+
+<div class="vc-page">
+
+  <!-- Page header -->
+  <div class="d-flex align-items-center gap-3 mb-4">
+    <div style="font-size:2.5rem;line-height:1;">&#x1F3A4;</div>
+    <div>
+      <h2 class="mb-0 fw-bold" style="letter-spacing:-0.02em;">Voice Command Center</h2>
+      <div style="color:#8b949e;font-size:0.85rem;margin-top:2px;">
+        Hands-free inventory control &mdash; press <kbd style="background:#21262d;border:1px solid #30363d;border-radius:4px;padding:1px 6px;font-family:monospace;font-size:0.8rem;">V</kbd> anywhere to toggle
+      </div>
+    </div>
+    <div class="ms-auto d-none d-md-block">
+      <a href="{{ url_for('index') }}" class="btn btn-sm"
+         style="background:#161b22;border:1px solid #30363d;color:#8b949e;">
+        <i class="bi bi-arrow-left me-1"></i>Dashboard
+      </a>
+    </div>
+  </div>
+
+  <!-- Not-supported warning (shown by JS if browser lacks SpeechRecognition) -->
+  <div id="vcUnsupported" class="vc-unsupported mb-4" role="alert">
+    <span style="font-size:1.3rem;flex-shrink:0;">&#x26A0;&#xFE0F;</span>
+    <div>
+      <strong>Voice recognition not supported</strong><br>
+      Your browser does not support the Web Speech API. Voice input requires
+      <strong>Chrome</strong> or <strong>Edge</strong>. You can still use the
+      text command box below.
+    </div>
+  </div>
+
+  <div class="row g-4">
+
+    <!-- ── Left column: mic + transcript + result + text fallback ── -->
+    <div class="col-12 col-lg-7">
+
+      <!-- Mic button -->
+      <div class="mic-container mb-4">
+        <div class="mic-ripple-wrapper" id="micRippleWrapper">
+          <div class="mic-ring mic-ring-1"></div>
+          <div class="mic-ring mic-ring-2"></div>
+          <div class="mic-ring mic-ring-3"></div>
+          <button id="micBtn" class="mic-btn" onclick="togglePageListening()" title="Click to speak (or press V)">
+            &#x1F3A4;
+          </button>
+        </div>
+        <div class="vc-status-pill" id="vcStatusPill">
+          <div class="vc-status-dot"></div>
+          <span id="vcStatusLabel">Click to speak</span>
+        </div>
+      </div>
+
+      <!-- Transcript -->
+      <div class="mb-3">
+        <div class="vc-section-label">Recognized text</div>
+        <div class="vc-transcript" id="vcTranscript">
+          <span class="placeholder-txt" id="vcTranscriptPlaceholder">Your words will appear here...</span>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div class="vc-result" id="vcResult"></div>
+
+      <!-- Text fallback -->
+      <div class="mt-4">
+        <div class="vc-section-label">Type a command (text fallback)</div>
+        <div class="vc-text-input-row">
+          <input type="text" id="vcTextInput" class="vc-text-input"
+                 placeholder='e.g. "receive 10 in A1" or "what\'s low"'
+                 autocomplete="off" spellcheck="false">
+          <button class="vc-send-btn" onclick="submitTextCommand()">
+            <i class="bi bi-send me-1"></i>Send
+          </button>
+        </div>
+      </div>
+
+    </div><!-- /left col -->
+
+    <!-- ── Right column: history + cheat sheet ── -->
+    <div class="col-12 col-lg-5">
+
+      <!-- Cheat sheet -->
+      <div class="vc-cheat-panel mb-4">
+        <div class="vc-cheat-header">&#x1F4AC; Command Examples <small style="font-weight:400;font-size:0.65rem;margin-left:6px;">(click to try)</small></div>
+
+        <div class="vc-cheat-section">
+          <div class="vc-cheat-section-title">Receive stock</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">receive <span class="placeholder">10</span> in <span class="placeholder">A1</span></div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">add <span class="placeholder">5</span> to drawer <span class="placeholder">B3</span></div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">got <span class="placeholder">20</span> in <span class="placeholder">C4</span></div>
+        </div>
+
+        <div class="vc-cheat-section">
+          <div class="vc-cheat-section-title">Check stock</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">how many in <span class="placeholder">A1</span></div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">what's in drawer <span class="placeholder">B2</span></div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">check <span class="placeholder">C3</span></div>
+        </div>
+
+        <div class="vc-cheat-section">
+          <div class="vc-cheat-section-title">Remove / adjust</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">use <span class="placeholder">3</span> from <span class="placeholder">A1</span></div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">remove <span class="placeholder">2</span> from <span class="placeholder">B3</span></div>
+        </div>
+
+        <div class="vc-cheat-section">
+          <div class="vc-cheat-section-title">Reports</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">what's low</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">show low stock</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">how many jobs today</div>
+          <div class="vc-cheat-cmd" onclick="tryExample(this)">help</div>
+        </div>
+
+        <div style="padding:8px 16px 12px;font-size:0.72rem;color:#444;border-top:1px solid #21262d;margin-top:4px;">
+          Drawer format: letter + number, e.g. A1, B3, C12
+        </div>
+      </div>
+
+      <!-- Command history -->
+      <div class="vc-history-panel">
+        <div class="vc-history-header">
+          &#x1F5C2; Command History
+          <button onclick="clearHistory()" style="background:none;border:none;color:#444;font-size:0.7rem;cursor:pointer;margin-left:auto;padding:0;"
+                  title="Clear history">clear</button>
+        </div>
+        <div class="vc-history-list" id="vcHistoryList">
+          <div class="vc-history-empty" id="vcHistoryEmpty">No commands yet this session</div>
+        </div>
+      </div>
+
+    </div><!-- /right col -->
+
+  </div><!-- /row -->
+</div><!-- /vc-page -->
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* ── Voice Commands Page ─────────────────────────────────────────────────────── */
+(function () {
+
+  var pageRecognition = null;
+  var pageListening   = false;
+  var commandHistory  = [];   // [{cmd, result, time}]
+  var MAX_HISTORY = 10;
+
+  // ── DOM refs ──────────────────────────────────────────────────────────────
+  var micBtn          = document.getElementById('micBtn');
+  var micRipple       = document.getElementById('micRippleWrapper');
+  var vcStatusPill    = document.getElementById('vcStatusPill');
+  var vcStatusLabel   = document.getElementById('vcStatusLabel');
+  var vcTranscript    = document.getElementById('vcTranscript');
+  var vcTranscriptPH  = document.getElementById('vcTranscriptPlaceholder');
+  var vcResult        = document.getElementById('vcResult');
+  var vcHistoryList   = document.getElementById('vcHistoryList');
+  var vcHistoryEmpty  = document.getElementById('vcHistoryEmpty');
+  var vcUnsupported   = document.getElementById('vcUnsupported');
+
+  // ── Init speech recognition ───────────────────────────────────────────────
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    if (vcUnsupported) vcUnsupported.style.display = 'flex';
+    if (micBtn) { micBtn.disabled = true; micBtn.style.opacity = '0.4'; micBtn.title = 'Not supported — use the text input below'; }
+  } else {
+    pageRecognition = new SpeechRecognition();
+    pageRecognition.continuous  = false;
+    pageRecognition.interimResults = true;
+    pageRecognition.lang = 'en-US';
+
+    pageRecognition.onresult = function (event) {
+      var transcript = Array.from(event.results).map(function (r) { return r[0].transcript; }).join('');
+      setTranscript(transcript, true /* interim */);
+      if (event.results[event.results.length - 1].isFinal) {
+        setTranscript(transcript, false);
+        executePageCommand(transcript);
+      }
+    };
+
+    pageRecognition.onstart = function () {
+      pageListening = true;
+      setMicState('listening');
+    };
+
+    pageRecognition.onend = function () {
+      pageListening = false;
+      // Only go back to idle if we're not already in a done state
+      if (vcStatusPill && !vcStatusPill.classList.contains('done-success') && !vcStatusPill.classList.contains('done-error')) {
+        setMicState('idle');
+      }
+    };
+
+    pageRecognition.onerror = function (event) {
+      pageListening = false;
+      setMicState('idle');
+      setStatus('Error: ' + event.error, 'idle');
+    };
+  }
+
+  // ── UI state helpers ──────────────────────────────────────────────────────
+  function setMicState(state) {
+    // state: 'idle' | 'listening' | 'processing' | 'done-success' | 'done-error'
+    var states = ['listening', 'processing', 'done-success', 'done-error'];
+    if (micBtn) {
+      states.forEach(function (s) { micBtn.classList.remove(s); });
+      if (state !== 'idle') micBtn.classList.add(state);
+      micBtn.textContent = state === 'listening' ? '\uD83D\uDD34' : '\uD83C\uDFA4';
+    }
+    if (micRipple) {
+      micRipple.classList.toggle('listening', state === 'listening');
+    }
+    if (vcStatusPill) {
+      states.forEach(function (s) { vcStatusPill.classList.remove(s); });
+      if (state !== 'idle') vcStatusPill.classList.add(state);
+    }
+    var labels = {
+      'idle':         'Click to speak',
+      'listening':    'Listening\u2026',
+      'processing':   'Processing\u2026',
+      'done-success': 'Command executed',
+      'done-error':   'Command failed',
+    };
+    if (vcStatusLabel) vcStatusLabel.textContent = labels[state] || state;
+  }
+
+  function setTranscript(text, interim) {
+    if (!vcTranscript) return;
+    if (vcTranscriptPH) vcTranscriptPH.style.display = 'none';
+    vcTranscript.innerHTML = '';
+    var span = document.createElement('span');
+    span.textContent = text;
+    if (interim) {
+      span.style.opacity = '0.6';
+      var cursor = document.createElement('span');
+      cursor.className = 'vc-cursor';
+      vcTranscript.appendChild(span);
+      vcTranscript.appendChild(cursor);
+    } else {
+      vcTranscript.appendChild(span);
+    }
+  }
+
+  function setStatus(msg, state) {
+    setMicState(state || 'idle');
+    if (vcStatusLabel) vcStatusLabel.textContent = msg;
+  }
+
+  function showResult(data) {
+    if (!vcResult) return;
+    vcResult.style.display = 'block';
+    vcResult.className = 'vc-result ' + (data.success ? 'success' : 'error');
+    vcResult.textContent = data.message;
+  }
+
+  // ── Toggle listening on this page ─────────────────────────────────────────
+  window.togglePageListening = function () {
+    if (!pageRecognition) return;
+    if (pageListening) {
+      try { pageRecognition.stop(); } catch(e) {}
+      pageListening = false;
+      setMicState('idle');
+    } else {
+      // Clear previous result
+      if (vcResult) { vcResult.style.display = 'none'; vcResult.className = 'vc-result'; }
+      if (vcTranscriptPH) {
+        if (vcTranscript) { vcTranscript.innerHTML = ''; vcTranscript.appendChild(vcTranscriptPH); }
+        vcTranscriptPH.style.display = '';
+      }
+      try { pageRecognition.start(); } catch(e) { setStatus('Could not start microphone: ' + e.message, 'done-error'); }
+    }
+  };
+
+  // ── Execute a command ─────────────────────────────────────────────────────
+  function executePageCommand(cmd) {
+    if (!cmd || !cmd.trim()) return;
+    setMicState('processing');
+
+    fetch('/api/voice/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command: cmd })
+    })
+    .then(function (res) { return res.json(); })
+    .then(function (data) {
+      showResult(data);
+      setMicState(data.success ? 'done-success' : 'done-error');
+
+      if (data.success) {
+        window.playSound('receive');
+      } else {
+        window.playSound('warning');
+      }
+
+      addToHistory(cmd, data);
+
+      // Reset mic state after 3 s
+      setTimeout(function () { setMicState('idle'); }, 3000);
+    })
+    .catch(function (err) {
+      showResult({ success: false, message: 'Network error — could not execute command.' });
+      setMicState('done-error');
+      setTimeout(function () { setMicState('idle'); }, 3000);
+    });
+  }
+
+  // ── Text fallback ─────────────────────────────────────────────────────────
+  window.submitTextCommand = function () {
+    var inp = document.getElementById('vcTextInput');
+    if (!inp || !inp.value.trim()) return;
+    var cmd = inp.value.trim();
+    inp.value = '';
+    setTranscript(cmd, false);
+    executePageCommand(cmd);
+  };
+
+  // Enter key on text input
+  var textInp = document.getElementById('vcTextInput');
+  if (textInp) {
+    textInp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); window.submitTextCommand(); }
+    });
+  }
+
+  // ── Try example command ───────────────────────────────────────────────────
+  window.tryExample = function (el) {
+    if (!el) return;
+    // Get text content (strip HTML tags to get just the text)
+    var cmd = el.textContent || el.innerText;
+    cmd = cmd.trim();
+    var inp = document.getElementById('vcTextInput');
+    if (inp) { inp.value = cmd; inp.focus(); }
+    setTranscript(cmd, false);
+    executePageCommand(cmd);
+  };
+
+  // ── History management ────────────────────────────────────────────────────
+  function addToHistory(cmd, data) {
+    commandHistory.unshift({
+      cmd: cmd,
+      success: data.success,
+      message: data.message,
+      time: new Date().toLocaleTimeString()
+    });
+    if (commandHistory.length > MAX_HISTORY) commandHistory.length = MAX_HISTORY;
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (!vcHistoryList) return;
+    if (commandHistory.length === 0) {
+      vcHistoryList.innerHTML = '<div class="vc-history-empty">No commands yet this session</div>';
+      return;
+    }
+    vcHistoryList.innerHTML = commandHistory.map(function (item) {
+      var resultClass = item.success ? 'ok' : 'err';
+      var resultIcon  = item.success ? '&#x2714;' : '&#x2718;';
+      return '<div class="vc-history-item">' +
+        '<div class="cmd-text">' + escHtml(item.cmd) + '</div>' +
+        '<div class="cmd-result ' + resultClass + '">' + resultIcon + ' ' + escHtml(item.message) + '</div>' +
+        '<div class="cmd-time">' + escHtml(item.time) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  window.clearHistory = function () {
+    commandHistory = [];
+    renderHistory();
+  };
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── V key on this page activates mic ─────────────────────────────────────
+  // Override the base.html widget shortcut: on this page, V goes to mic, not the widget
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'v' && e.key !== 'V') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();   // prevent base.html widget from also firing
+    window.togglePageListening();
+  }, true /* capture phase — runs before base.html handler */);
+
+})();
+</script>
+{% endblock %}

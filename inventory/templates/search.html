@@ -12,12 +12,12 @@
 <!-- Search form -->
 <div class="card shadow-sm mb-4">
   <div class="card-body">
-    <form method="get" class="row g-3 align-items-end">
+    <form method="get" id="searchForm" class="row g-3 align-items-end">
       <div class="col-sm-3">
         <label for="power" class="form-label fw-semibold">Sphere Power (D)</label>
         <input type="number" name="power" id="power" class="form-control"
                step="0.25" min="-30" max="30"
-               value="{{ power }}" placeholder="e.g. -2.50" />
+               value="{{ power }}" placeholder="e.g. -2.50" autocomplete="off" />
       </div>
       <div class="col-sm-3">
         <label for="material" class="form-label fw-semibold">Material (optional)</label>
@@ -46,6 +46,20 @@
   </div>
 </div>
 
+<!-- Live preview panel (populated by JS before form submit) -->
+<div id="livePreview" class="mb-4 d-none">
+  <div class="d-flex align-items-center gap-2 mb-2">
+    <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing:.06em;">Live Preview</span>
+    <span id="previewSearching" class="d-none">
+      <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
+      <span class="text-muted small ms-1">Searching...</span>
+    </span>
+    <span id="previewCount" class="badge bg-primary ms-1 d-none"></span>
+  </div>
+  <div id="previewResults"></div>
+</div>
+
+<!-- Server-rendered results (shown after full form submit) -->
 {% if error %}
   <div class="alert alert-danger">{{ error }}</div>
 {% elif power %}
@@ -76,14 +90,17 @@
             <tr {% if lens.is_low_stock %}class="low-stock-row"{% endif %}>
               <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
               <td>
-                <span class="badge
-                  {% if lens.material == 'CR-39' %}bg-primary
-                  {% elif lens.material == 'Polycarbonate' %}text-white" style="background:#6f42c1
-                  {% elif lens.material == 'Trivex' %}bg-success
-                  {% elif 'Hi-Index' in lens.material %}bg-warning text-dark
-                  {% else %}bg-secondary{% endif %}">
-                  {{ lens.material }}
-                </span>
+                {% if lens.material == 'CR-39' %}
+                  <span class="badge bg-primary">{{ lens.material }}</span>
+                {% elif lens.material == 'Polycarbonate' %}
+                  <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+                {% elif lens.material == 'Trivex' %}
+                  <span class="badge bg-success">{{ lens.material }}</span>
+                {% elif 'Hi-Index' in lens.material %}
+                  <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+                {% else %}
+                  <span class="badge bg-secondary">{{ lens.material }}</span>
+                {% endif %}
               </td>
               <td>{{ "%.2f"|format(lens.base_curve) }}</td>
               <td>{{ "%.1f"|format(lens.diameter) }} mm</td>
@@ -115,9 +132,143 @@
     </div>
   {% endif %}
 {% else %}
-  <div class="text-center text-muted py-5">
+  <div id="searchPrompt" class="text-center text-muted py-5">
     <i class="bi bi-eyeglasses fs-1 d-block mb-2"></i>
     Enter a sphere power above to find matching lens blanks.
   </div>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+
+  var powerInput    = document.getElementById('power');
+  var materialSel   = document.getElementById('material');
+  var previewPanel  = document.getElementById('livePreview');
+  var previewBox    = document.getElementById('previewResults');
+  var previewCount  = document.getElementById('previewCount');
+  var searchingSpinner = document.getElementById('previewSearching');
+  var searchPrompt  = document.getElementById('searchPrompt');
+
+  /* Material badge helper — mirrors Jinja logic */
+  function materialBadge(mat) {
+    var style = '';
+    var cls   = 'bg-secondary';
+    if (mat === 'CR-39')        cls = 'bg-primary';
+    else if (mat === 'Polycarbonate') style = 'background:#6f42c1;color:white';
+    else if (mat === 'Trivex')  cls = 'bg-success';
+    else if (mat.indexOf('Hi-Index') !== -1) cls = 'bg-warning text-dark';
+    var attrs = style ? ('style="' + style + '"') : ('class="badge ' + cls + '"');
+    return '<span class="badge ' + cls + '" ' + (style ? ('style="' + style + '"') : '') + '>' + escHtml(mat) + '</span>';
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function buildTable(lenses) {
+    if (!lenses.length) {
+      return '<div class="alert alert-warning text-center py-3">' +
+             '<i class="bi bi-search me-2"></i>No lens blanks cover that power with the selected filters.</div>';
+    }
+    var rows = lenses.map(function (l) {
+      var lowCls = l.is_low_stock ? 'low-stock-row' : '';
+      var qtyHtml = '<span class="fw-bold ' + (l.is_low_stock ? 'text-danger' : '') + '">' +
+                    escHtml(l.quantity) +
+                    (l.is_low_stock ? ' <i class="bi bi-exclamation-triangle-fill text-warning" title="Low stock"></i>' : '') +
+                    '</span>';
+      return '<tr class="' + lowCls + '">' +
+        '<td><span class="drawer-badge">' + escHtml(l.drawer_location) + '</span></td>' +
+        '<td>' + materialBadge(l.material) + '</td>' +
+        '<td>' + escHtml(l.base_curve.toFixed(2)) + '</td>' +
+        '<td>' + escHtml(l.diameter.toFixed(1)) + ' mm</td>' +
+        '<td class="font-monospace">' + escHtml(l.power_range_display) + '</td>' +
+        '<td>' + qtyHtml + '</td>' +
+        '<td class="text-end"><a href="/edit/' + escHtml(l.id) + '" class="btn btn-outline-primary btn-sm">' +
+        '<i class="bi bi-pencil me-1"></i>Edit</a></td>' +
+        '</tr>';
+    }).join('');
+
+    return '<div class="card shadow-sm"><div class="table-responsive">' +
+           '<table class="table table-hover align-middle mb-0">' +
+           '<thead class="table-dark"><tr>' +
+           '<th>Drawer</th><th>Material</th><th>Base Curve</th>' +
+           '<th>Diameter</th><th>Power Range</th><th>Qty</th>' +
+           '<th class="text-end">Actions</th></tr></thead>' +
+           '<tbody>' + rows + '</tbody></table></div></div>';
+  }
+
+  var fetchTimer = null;
+  var lastQuery  = '';
+
+  function doPreview() {
+    var powerVal = (powerInput ? powerInput.value : '').trim();
+    var matVal   = (materialSel ? materialSel.value : '').trim();
+
+    /* Only preview when there is a power value */
+    if (!powerVal) {
+      previewPanel.classList.add('d-none');
+      if (searchPrompt) searchPrompt.classList.remove('d-none');
+      return;
+    }
+
+    var key = powerVal + '|' + matVal;
+    if (key === lastQuery) return;
+    lastQuery = key;
+
+    /* Show preview section, show spinner */
+    previewPanel.classList.remove('d-none');
+    if (searchPrompt) searchPrompt.classList.add('d-none');
+    searchingSpinner.classList.remove('d-none');
+    previewCount.classList.add('d-none');
+
+    var url = '/api/search?power=' + encodeURIComponent(powerVal);
+    if (matVal) url += '&material=' + encodeURIComponent(matVal);
+
+    fetch(url)
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        searchingSpinner.classList.add('d-none');
+        previewCount.textContent = data.length + ' found';
+        previewCount.classList.remove('d-none');
+        previewBox.innerHTML = buildTable(data);
+      })
+      .catch(function () {
+        searchingSpinner.classList.add('d-none');
+        previewBox.innerHTML = '<div class="alert alert-danger py-2">Search failed. Please try submitting the form.</div>';
+      });
+  }
+
+  /* 300ms debounce on power input */
+  if (powerInput) {
+    powerInput.addEventListener('input', function () {
+      clearTimeout(fetchTimer);
+      fetchTimer = setTimeout(doPreview, 300);
+    });
+  }
+
+  /* Re-run preview when material changes */
+  if (materialSel) {
+    materialSel.addEventListener('change', function () {
+      clearTimeout(fetchTimer);
+      lastQuery = '';          // force re-fetch
+      fetchTimer = setTimeout(doPreview, 50);
+    });
+  }
+
+  /* If the page loaded with a power value already (from URL), trigger preview */
+  if (powerInput && powerInput.value.trim()) {
+    doPreview();
+  }
+})();
+</script>
 {% endblock %}

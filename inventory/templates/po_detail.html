@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}{{ po.po_number }} — Purchase Orders{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+  <div>
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-1">
+        <li class="breadcrumb-item"><a href="{{ url_for('purchase_orders') }}">Purchase Orders</a></li>
+        <li class="breadcrumb-item active">{{ po.po_number }}</li>
+      </ol>
+    </nav>
+    <h2 class="mb-0">
+      <i class="bi bi-receipt me-2 text-primary"></i>{{ po.po_number }}
+      <span class="badge bg-{{ po.status_badge }} ms-2 fs-6">{{ po.status | title }}</span>
+    </h2>
+    <div class="text-muted small mt-1">
+      Supplier:
+      <a href="{{ url_for('supplier_detail', supplier_id=po.supplier.id) }}">{{ po.supplier.name }}</a>
+    </div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if po.status == 'draft' %}
+      <form method="post" action="{{ url_for('po_submit', po_id=po.id) }}" class="d-inline">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-send me-1"></i>Submit Order
+        </button>
+      </form>
+    {% endif %}
+    {% if po.status not in ('received', 'cancelled') %}
+      <form method="post" action="{{ url_for('po_cancel', po_id=po.id) }}" class="d-inline"
+            onsubmit="return confirm('Cancel this purchase order?');">
+        <button type="submit" class="btn btn-outline-danger">
+          <i class="bi bi-x-circle me-1"></i>Cancel PO
+        </button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<!-- PO header cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Created</div>
+        <div class="fw-semibold">{{ po.created_at.strftime('%b %d, %Y') }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Ordered</div>
+        <div class="fw-semibold">
+          {% if po.ordered_at %}{{ po.ordered_at.strftime('%b %d, %Y') }}{% else %}<span class="text-muted">Not submitted</span>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Expected</div>
+        <div class="fw-semibold">
+          {% if po.expected_at %}{{ po.expected_at.strftime('%b %d, %Y') }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <div class="text-muted small mb-1">Total Cost</div>
+        <div class="fw-semibold">
+          {% if po.total_cost %}${{ "%.2f"|format(po.total_cost) }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if po.notes %}
+<div class="alert alert-info mb-4">
+  <i class="bi bi-info-circle me-2"></i><strong>Notes:</strong> {{ po.notes }}
+</div>
+{% endif %}
+
+<!-- Line items -->
+<div class="card shadow-sm mb-4">
+  <div class="card-header fw-semibold">
+    <i class="bi bi-list-ul me-2 text-primary"></i>Line Items
+    <span class="badge bg-secondary ms-1">{{ po.items | length }}</span>
+  </div>
+  {% if po.items %}
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead class="table-dark">
+        <tr>
+          <th>Drawer</th>
+          <th>Description</th>
+          <th class="text-center">Qty Ordered</th>
+          <th class="text-center">Qty Received</th>
+          <th class="text-end">Unit Cost</th>
+          <th class="text-end">Line Total</th>
+          <th class="text-center">Status</th>
+          {% if po.status in ('ordered', 'partial') %}
+          <th class="text-center">Receive</th>
+          {% endif %}
+        </tr>
+      </thead>
+      {% if po.status in ('ordered', 'partial') %}
+      <form method="post" action="{{ url_for('po_receive', po_id=po.id) }}" id="receiveForm">
+      {% endif %}
+      <tbody>
+        {% for item in po.items %}
+        <tr class="{% if item.is_fully_received %}table-success{% endif %}">
+          <td><span class="drawer-badge">{{ item.lens.drawer_location }}</span></td>
+          <td>
+            <div class="fw-semibold small">{{ item.lens.material }}</div>
+            <div class="text-muted small font-monospace">{{ item.lens.power_range_display }}</div>
+            <div class="text-muted" style="font-size:0.75rem;">BC {{ "%.2f"|format(item.lens.base_curve) }}, D{{ "%.1f"|format(item.lens.diameter) }}</div>
+          </td>
+          <td class="text-center fw-semibold">{{ item.quantity_ordered }}</td>
+          <td class="text-center">
+            <span class="fw-semibold {% if item.is_fully_received %}text-success{% elif item.quantity_received > 0 %}text-warning{% endif %}">
+              {{ item.quantity_received }}
+            </span>
+          </td>
+          <td class="text-end">
+            {% if item.unit_cost %}${{ "%.2f"|format(item.unit_cost) }}{% else %}&mdash;{% endif %}
+          </td>
+          <td class="text-end">
+            {% if item.line_total %}${{ "%.2f"|format(item.line_total) }}{% else %}&mdash;{% endif %}
+          </td>
+          <td class="text-center">
+            {% if item.is_fully_received %}
+              <span class="badge bg-success">Complete</span>
+            {% elif item.quantity_received > 0 %}
+              <span class="badge bg-warning text-dark">Partial</span>
+            {% else %}
+              <span class="badge bg-secondary">Pending</span>
+            {% endif %}
+          </td>
+          {% if po.status in ('ordered', 'partial') %}
+          <td class="text-center">
+            {% if not item.is_fully_received %}
+              <input type="number" name="recv_{{ item.id }}"
+                     class="form-control form-control-sm text-center"
+                     style="width:75px;display:inline-block;"
+                     min="1" max="{{ item.quantity_ordered - item.quantity_received }}"
+                     placeholder="0">
+            {% else %}
+              <span class="text-success"><i class="bi bi-check-lg"></i></span>
+            {% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% if po.status in ('ordered', 'partial') %}
+      </form>
+      {% endif %}
+    </table>
+  </div>
+  {% if po.status in ('ordered', 'partial') %}
+  <div class="card-footer">
+    <div class="d-flex align-items-center gap-3">
+      <p class="mb-0 text-muted small">
+        Enter quantities received for each line item, then click "Receive Stock".
+        Leave blank to skip a line. Inventory will be updated automatically.
+      </p>
+      <button type="submit" form="receiveForm" class="btn btn-success ms-auto flex-shrink-0">
+        <i class="bi bi-box-arrow-in-down me-1"></i>Receive Stock
+      </button>
+    </div>
+  </div>
+  {% endif %}
+  {% else %}
+    <div class="card-body text-center text-muted py-4">
+      <i class="bi bi-inbox fs-2 d-block mb-2"></i>No line items.
+    </div>
+  {% endif %}
+</div>
+
+<!-- Received info -->
+{% if po.status == 'received' %}
+<div class="alert alert-success">
+  <i class="bi bi-check-circle-fill me-2"></i>
+  This purchase order was fully received
+  {% if po.received_at %} on {{ po.received_at.strftime('%B %d, %Y') }}{% endif %}.
+</div>
+{% elif po.status == 'cancelled' %}
+<div class="alert alert-danger">
+  <i class="bi bi-x-circle-fill me-2"></i>This purchase order has been cancelled.
+</div>
+{% endif %}
+
+<a href="{{ url_for('purchase_orders') }}" class="btn btn-outline-secondary">
+  <i class="bi bi-arrow-left me-1"></i>Back to Purchase Orders
+</a>
+{% endblock %}

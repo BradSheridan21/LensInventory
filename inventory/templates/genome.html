@@ -1,0 +1,257 @@
+{% extends "base.html" %}
+{% block title %}Lens Genome Sequencer — OptiLab{% endblock %}
+{% block content %}
+<div class="genome-page">
+  <div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+      <h2 style="background:linear-gradient(135deg,#10b981,#06b6d4,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:900;">&#x1F9EC; LENS GENOME SEQUENCER</h2>
+      <p class="text-muted">Deep portfolio analysis — relationships, redundancies, coverage gaps, and diversity</p>
+    </div>
+    <div class="card p-3 text-center" style="min-width:150px;border-color:rgba(139,92,246,0.3)!important;">
+      <div style="font-size:0.65rem;color:#888;text-transform:uppercase;letter-spacing:1px;">Portfolio Score</div>
+      <div id="diversityScore" style="font-size:2.5rem;font-weight:900;color:#8b5cf6;">&#x2014;</div>
+      <div style="font-size:0.65rem;color:#888;">/ 100</div>
+    </div>
+  </div>
+
+  <!-- Portfolio summary row -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-2">
+      <div class="card text-center p-3">
+        <div class="fs-3 fw-bold text-success" id="pgTotalSkus">&#x2014;</div>
+        <div class="text-muted small">Total SKUs</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card text-center p-3">
+        <div class="fs-3 fw-bold text-info" id="pgMaterials">&#x2014;</div>
+        <div class="text-muted small">Materials</div>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <div class="card text-center p-3">
+        <div class="fs-3 fw-bold text-warning" id="pgBcValues">&#x2014;</div>
+        <div class="text-muted small">Base Curves</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-5 fw-bold text-primary" id="pgPowerRange">&#x2014;</div>
+        <div class="text-muted small">Power Coverage</div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-3 fw-bold text-danger" id="pgGaps">&#x2014;</div>
+        <div class="text-muted small">Coverage Gaps</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Power matrix visualization -->
+  <div class="card mb-4">
+    <div class="card-header">&#x1F5FA;&#xFE0F; Power Coverage Matrix (-20D to +20D)</div>
+    <div class="card-body">
+      <div id="powerMatrix" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+      <div class="d-flex gap-3 mt-2" style="font-size:0.7rem;">
+        <span><span style="background:#10b981;width:12px;height:12px;display:inline-block;border-radius:2px;"></span> Covered (multiple)</span>
+        <span><span style="background:#6ee7b7;width:12px;height:12px;display:inline-block;border-radius:2px;"></span> Covered (single)</span>
+        <span><span style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);width:12px;height:12px;display:inline-block;border-radius:2px;"></span> Not covered (gap)</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4 mb-4">
+    <!-- Lens Families -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">&#x1F52C; Lens Families by Material</div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>SKUs</th>
+                <th>Units</th>
+                <th>Power Range</th>
+                <th>Diversity</th>
+              </tr>
+            </thead>
+            <tbody id="familiesTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Most Versatile -->
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">&#x1F3C6; Most Versatile Blanks (widest power range)</div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Drawer</th>
+                <th>Material</th>
+                <th>Range</th>
+                <th>Stock</th>
+              </tr>
+            </thead>
+            <tbody id="versatileTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Redundancies -->
+  <div class="card mb-4">
+    <div class="card-header">
+      &#x26A0;&#xFE0F; Inventory Redundancies
+      <small class="text-muted"> — Overlapping power ranges in same material</small>
+    </div>
+    <div class="card-body" id="redundanciesContent">
+      <div class="text-center text-muted py-3">
+        <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+        Sequencing genome data...
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.power-cell {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.6rem;
+  font-weight: bold;
+  cursor: default;
+  transition: transform 0.1s;
+}
+.power-cell:hover {
+  transform: scale(1.2);
+  z-index: 10;
+  position: relative;
+}
+.power-covered-multi  { background: #10b981; color: #000; }
+.power-covered-single { background: #6ee7b7; color: #000; }
+.power-gap            { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); color: #444; }
+
+[data-theme="light"] .power-gap {
+  background: rgba(0,0,0,0.04);
+  border: 1px solid rgba(0,0,0,0.1);
+  color: #bbb;
+}
+</style>
+
+<script>
+async function loadGenome() {
+  try {
+    const res = await fetch('/api/genome');
+    if (!res.ok) {
+      document.getElementById('redundanciesContent').innerHTML =
+        '<p class="text-center text-muted py-3">No lens data found. Add some lens blanks first.</p>';
+      return;
+    }
+    const d = await res.json();
+
+    // Portfolio header
+    document.getElementById('diversityScore').textContent = d.portfolio.diversity_score;
+    document.getElementById('pgTotalSkus').textContent    = d.portfolio.total_skus;
+    document.getElementById('pgMaterials').textContent    = d.portfolio.unique_materials;
+    document.getElementById('pgBcValues').textContent     = d.portfolio.unique_bc_values;
+    document.getElementById('pgPowerRange').textContent   = d.portfolio.power_range_coverage;
+    document.getElementById('pgGaps').textContent         = d.coverage_gaps.length;
+
+    // Colour diversity score
+    const score = d.portfolio.diversity_score;
+    const scoreEl = document.getElementById('diversityScore');
+    scoreEl.style.color = score >= 70 ? '#10b981' : score >= 40 ? '#f59e0b' : '#ef4444';
+
+    // Power matrix
+    const matrix = document.getElementById('powerMatrix');
+    matrix.innerHTML = d.coverage_map.map(cell => {
+      const cls   = cell.count >= 2 ? 'power-covered-multi'
+                  : cell.count === 1 ? 'power-covered-single'
+                  : 'power-gap';
+      const label   = cell.power > 0 ? `+${cell.power}` : `${cell.power}`;
+      const tooltip = cell.covered ? cell.materials.join(', ') : 'No coverage';
+      return `<div class="power-cell ${cls}" title="${label}D — ${tooltip}">${label}</div>`;
+    }).join('');
+
+    // Families table
+    document.getElementById('familiesTable').innerHTML = d.families.map(f => {
+      const divColor = f.diversity_score >= 70 ? '#00ff88'
+                     : f.diversity_score >= 40 ? '#ffaa00'
+                     : '#ff6666';
+      return `<tr>
+        <td><strong>${f.material}</strong></td>
+        <td>${f.count}</td>
+        <td>${f.total_units}</td>
+        <td><small>${f.power_range}</small></td>
+        <td>
+          <div style="background:rgba(255,255,255,0.05);border-radius:3px;height:6px;width:80px;">
+            <div style="width:${f.diversity_score}%;height:100%;background:${divColor};border-radius:3px;"></div>
+          </div>
+          <small style="color:${divColor};">${f.diversity_score}</small>
+        </td>
+      </tr>`;
+    }).join('');
+
+    // Versatile table
+    document.getElementById('versatileTable').innerHTML = d.most_versatile.map((l, i) => `
+      <tr>
+        <td><strong>#${i + 1}</strong></td>
+        <td><code>${l.drawer}</code></td>
+        <td><small>${l.material}</small></td>
+        <td>
+          <span style="color:#00d4ff;font-weight:bold;">${l.range}D</span><br>
+          <small class="text-muted">${l.power_min} to ${l.power_max}</small>
+        </td>
+        <td>
+          <span class="badge ${l.quantity === 0 ? 'bg-danger' : l.quantity <= 5 ? 'bg-warning text-dark' : 'bg-success'}">
+            ${l.quantity}
+          </span>
+        </td>
+      </tr>
+    `).join('');
+
+    // Redundancies
+    if (!d.redundancies || d.redundancies.length === 0) {
+      document.getElementById('redundanciesContent').innerHTML =
+        '<div class="text-success text-center py-3">&#x2705; No significant overlaps detected. Your inventory is well-differentiated!</div>';
+    } else {
+      document.getElementById('redundanciesContent').innerHTML = d.redundancies.map(r => `
+        <div style="background:rgba(255,170,0,0.05);border:1px solid rgba(255,170,0,0.2);border-radius:8px;padding:12px;margin-bottom:10px;">
+          <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+            <div class="d-flex gap-3 align-items-center flex-wrap">
+              <div>
+                <code style="color:#ffaa00;">${r.lens_a.drawer}</code>
+                <small class="text-muted ms-1">${r.lens_a.material} ${r.lens_a.range}</small>
+              </div>
+              <span style="color:#888;">overlaps</span>
+              <div>
+                <code style="color:#ffaa00;">${r.lens_b.drawer}</code>
+                <small class="text-muted ms-1">${r.lens_b.material} ${r.lens_b.range}</small>
+              </div>
+            </div>
+            <span class="badge bg-warning text-dark">${r.overlap_diopters}D overlap</span>
+          </div>
+          <small class="text-muted">${r.suggestion}</small>
+        </div>
+      `).join('');
+    }
+  } catch (err) {
+    document.getElementById('redundanciesContent').innerHTML =
+      `<p class="text-danger text-center py-3">Failed to load genome data: ${err.message}</p>`;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadGenome);
+</script>
+{% endblock %}

@@ -6,19 +6,34 @@
   <h2 class="mb-0">
     <i class="bi bi-exclamation-triangle me-2 text-warning"></i>Low Stock Alert
   </h2>
-  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary btn-sm">
-    <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
-  </a>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('export_low_stock_csv') }}" class="btn btn-success">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+    </a>
+  </div>
 </div>
 
 {% if lenses %}
-  <div class="alert alert-warning d-flex align-items-center mb-4" role="alert">
-    <i class="bi bi-info-circle-fill me-2 fs-5"></i>
-    <div>
-      <strong>{{ lenses|length }} SKU{{ 's' if lenses|length != 1 }}</strong>
-      below reorder threshold of <strong>{{ threshold }} pairs</strong>.
-      Consider restocking these drawers.
-    </div>
+  <!-- Urgency summary bar -->
+  <div class="d-flex align-items-center gap-3 mb-4 p-3 rounded border bg-white shadow-sm flex-wrap">
+    <span class="fw-semibold text-muted me-1">Urgency:</span>
+    <span class="badge bg-danger fs-6 px-3 py-2">
+      &#x1F534; {{ urgency_counts.critical }} Critical
+    </span>
+    <span class="text-muted">|</span>
+    <span class="badge bg-warning text-dark fs-6 px-3 py-2">
+      &#x1F7E1; {{ urgency_counts.warning }} Warning
+    </span>
+    <span class="text-muted">|</span>
+    <span class="badge bg-info text-dark fs-6 px-3 py-2">
+      &#x1F535; {{ urgency_counts.watch }} Watch
+    </span>
+    <span class="ms-auto text-muted small">
+      {{ lenses|length }} SKU{{ 's' if lenses|length != 1 }} at or below their reorder point
+    </span>
   </div>
 
   <div class="card shadow-sm">
@@ -32,22 +47,28 @@
             <th>Diameter</th>
             <th>Power Range</th>
             <th>Qty</th>
+            <th>Reorder Point</th>
+            <th>Days of Stock Left</th>
             <th class="text-end">Actions</th>
           </tr>
         </thead>
         <tbody>
           {% for lens in lenses %}
-          <tr class="{% if lens.quantity == 0 %}table-danger{% else %}table-warning{% endif %}">
+          {% set days = lens.days_of_stock_remaining %}
+          <tr class="{% if lens.urgency == 'critical' %}table-danger{% elif lens.urgency == 'warning' %}table-warning{% else %}table-info{% endif %}">
             <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
             <td>
-              <span class="badge
-                {% if lens.material == 'CR-39' %}bg-primary
-                {% elif lens.material == 'Polycarbonate' %}text-white" style="background:#6f42c1
-                {% elif lens.material == 'Trivex' %}bg-success
-                {% elif 'Hi-Index' in lens.material %}bg-warning text-dark
-                {% else %}bg-secondary{% endif %}">
-                {{ lens.material }}
-              </span>
+              {% if lens.material == 'CR-39' %}
+                <span class="badge bg-primary">{{ lens.material }}</span>
+              {% elif lens.material == 'Polycarbonate' %}
+                <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+              {% elif lens.material == 'Trivex' %}
+                <span class="badge bg-success">{{ lens.material }}</span>
+              {% elif 'Hi-Index' in lens.material %}
+                <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+              {% else %}
+                <span class="badge bg-secondary">{{ lens.material }}</span>
+              {% endif %}
             </td>
             <td>{{ "%.2f"|format(lens.base_curve) }}</td>
             <td>{{ "%.1f"|format(lens.diameter) }} mm</td>
@@ -70,9 +91,29 @@
                 </form>
               </div>
             </td>
+            <td class="text-center">{{ lens.reorder_point }}</td>
+            <td>
+              {% if days is none %}
+                <span class="text-muted">N/A</span>
+              {% elif days <= 7 %}
+                <span class="fw-bold text-danger">{{ days }}d</span>
+              {% elif days <= 14 %}
+                <span class="fw-bold" style="color:#d97706;">{{ days }}d</span>
+              {% else %}
+                <span class="fw-bold text-success">{{ days }}d</span>
+              {% endif %}
+            </td>
             <td class="text-end">
-              <a href="{{ url_for('edit_lens', lens_id=lens.id) }}" class="btn btn-outline-primary btn-sm">
+              <button type="button" class="btn btn-success btn-sm me-1"
+                      data-bs-toggle="modal" data-bs-target="#receiveModal{{ lens.id }}">
+                <i class="bi bi-box-arrow-in-down me-1"></i>Receive
+              </button>
+              <a href="{{ url_for('edit_lens', lens_id=lens.id) }}" class="btn btn-outline-primary btn-sm me-1">
                 <i class="bi bi-pencil me-1"></i>Edit
+              </a>
+              <a href="{{ url_for('lens_history', lens_id=lens.id) }}" class="btn btn-outline-secondary btn-sm"
+                 title="View history">
+                <i class="bi bi-clock-history"></i>
               </a>
             </td>
           </tr>
@@ -86,7 +127,49 @@
   <div class="alert alert-success text-center py-5">
     <i class="bi bi-check-circle fs-1 d-block mb-2 text-success"></i>
     <strong>All stocked up!</strong><br>
-    No lens blanks are currently below the threshold of {{ threshold }} pairs.
+    No lens blanks are currently at or below their individual reorder points.
   </div>
 {% endif %}
+
+<!-- Receive stock modals -->
+{% for lens in lenses %}
+<div class="modal fade" id="receiveModal{{ lens.id }}" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title"><i class="bi bi-box-arrow-in-down me-2"></i>Receive Stock</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{{ url_for('receive_stock', lens_id=lens.id) }}">
+        <div class="modal-body">
+          <p class="mb-3">
+            Adding stock to <strong>{{ lens.material }}</strong> BC {{ "%.2f"|format(lens.base_curve) }}
+            &mdash; drawer <strong>{{ lens.drawer_location }}</strong>
+            (currently <strong>{{ lens.quantity }}</strong> in stock).
+          </p>
+          <div class="mb-3">
+            <label for="receiveQty{{ lens.id }}" class="form-label fw-semibold">Quantity to Add</label>
+            <input type="number" name="quantity" id="receiveQty{{ lens.id }}"
+                   class="form-control" value="1" min="1" max="9999" required />
+          </div>
+          <div class="mb-1">
+            <label for="receiveNote{{ lens.id }}" class="form-label fw-semibold">
+              Note <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <input type="text" name="note" id="receiveNote{{ lens.id }}"
+                   class="form-control" maxlength="200"
+                   placeholder="e.g. Received from supplier invoice #123" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-check-lg me-1"></i>Receive Stock
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
 {% endblock %}

@@ -1,0 +1,886 @@
+{% extends "base.html" %}
+{% block title %}Rx Tools — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-calculator me-2 text-primary"></i>Rx Tools</h2>
+  <span class="text-muted small">All calculations run client-side — no page reload needed.</span>
+</div>
+
+<!-- Tab navigation -->
+<ul class="nav nav-tabs mb-0" id="toolsTabs" role="tablist">
+  <li class="nav-item" role="presentation">
+    <button class="nav-link active" id="transpose-tab" data-bs-toggle="tab"
+            data-bs-target="#transposePane" type="button" role="tab">
+      <i class="bi bi-arrow-left-right me-1"></i>Rx Transpose
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="powercross-tab" data-bs-toggle="tab"
+            data-bs-target="#powercrossPane" type="button" role="tab">
+      <i class="bi bi-plus-lg me-1"></i>Power Cross
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="prism-tab" data-bs-toggle="tab"
+            data-bs-target="#prismPane" type="button" role="tab">
+      <i class="bi bi-triangle me-1"></i>Prism
+    </button>
+  </li>
+  <li class="nav-item" role="presentation">
+    <button class="nav-link" id="compare-tab" data-bs-toggle="tab"
+            data-bs-target="#comparePane" type="button" role="tab">
+      <i class="bi bi-layout-split me-1"></i>Compare Blanks
+    </button>
+  </li>
+</ul>
+
+<div class="tab-content border border-top-0 rounded-bottom bg-surface p-4 shadow-sm" id="toolsTabContent">
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       TAB 1 — Rx Transposition Calculator
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <div class="tab-pane fade show active" id="transposePane" role="tabpanel">
+    <div class="row g-4">
+      <!-- Input column -->
+      <div class="col-lg-5">
+        <h5 class="fw-semibold mb-3"><i class="bi bi-pencil-square me-2 text-primary"></i>Enter Prescription</h5>
+
+        <!-- OD -->
+        <div class="card mb-3">
+          <div class="card-header py-2 d-flex align-items-center gap-2">
+            <span class="badge bg-primary">OD</span>
+            <span class="fw-semibold">Right Eye</span>
+          </div>
+          <div class="card-body">
+            <div class="row g-2">
+              <div class="col-4">
+                <label class="form-label small mb-1">Sphere</label>
+                <input type="number" id="tx_od_sph" class="form-control form-control-sm font-monospace"
+                       step="0.25" placeholder="-3.00" />
+              </div>
+              <div class="col-4">
+                <label class="form-label small mb-1">Cylinder</label>
+                <input type="number" id="tx_od_cyl" class="form-control form-control-sm font-monospace"
+                       step="0.25" placeholder="-1.50" />
+              </div>
+              <div class="col-4">
+                <label class="form-label small mb-1">Axis</label>
+                <input type="number" id="tx_od_axis" class="form-control form-control-sm font-monospace"
+                       step="1" min="1" max="180" placeholder="090" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OS -->
+        <div class="card mb-3">
+          <div class="card-header py-2 d-flex align-items-center gap-2">
+            <span class="badge bg-success">OS</span>
+            <span class="fw-semibold">Left Eye</span>
+          </div>
+          <div class="card-body">
+            <div class="row g-2">
+              <div class="col-4">
+                <label class="form-label small mb-1">Sphere</label>
+                <input type="number" id="tx_os_sph" class="form-control form-control-sm font-monospace"
+                       step="0.25" placeholder="-2.00" />
+              </div>
+              <div class="col-4">
+                <label class="form-label small mb-1">Cylinder</label>
+                <input type="number" id="tx_os_cyl" class="form-control form-control-sm font-monospace"
+                       step="0.25" placeholder="-0.75" />
+              </div>
+              <div class="col-4">
+                <label class="form-label small mb-1">Axis</label>
+                <input type="number" id="tx_os_axis" class="form-control form-control-sm font-monospace"
+                       step="1" min="1" max="180" placeholder="180" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btnTranspose" class="btn btn-primary w-100">
+          <i class="bi bi-arrow-left-right me-2"></i>Transpose
+        </button>
+
+        <div class="mt-3 p-3 rounded border bg-body-secondary" style="font-size:0.8rem;">
+          <strong>Transposition rules:</strong>
+          <ul class="mb-0 mt-1 ps-3">
+            <li>New sphere = old sphere + old cylinder</li>
+            <li>New cylinder = old cylinder &times; (&minus;1)</li>
+            <li>New axis = old axis &plusmn; 90&deg; (keep within 1&ndash;180)</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Results column -->
+      <div class="col-lg-7" id="txResults" style="display:none;">
+        <h5 class="fw-semibold mb-3"><i class="bi bi-card-checklist me-2 text-success"></i>Result</h5>
+
+        <!-- OD result -->
+        <div class="mb-3">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge bg-primary">OD</span>
+            <span class="text-muted small">Right Eye</span>
+          </div>
+          <div class="row g-2">
+            <div class="col-md-5">
+              <div class="rx-card border rounded p-3 text-center">
+                <div class="text-muted small mb-1 fw-semibold text-uppercase" style="letter-spacing:.06em;">Minus Cylinder</div>
+                <div id="tx_od_minus" class="font-monospace fw-bold fs-6"></div>
+                <div class="text-muted small mt-1">SE: <span id="tx_od_se_minus" class="fw-semibold text-body"></span></div>
+              </div>
+            </div>
+            <div class="col-md-2 d-flex align-items-center justify-content-center">
+              <i class="bi bi-arrow-left-right text-muted fs-4"></i>
+            </div>
+            <div class="col-md-5">
+              <div class="rx-card border rounded p-3 text-center rx-card-plus">
+                <div class="text-muted small mb-1 fw-semibold text-uppercase" style="letter-spacing:.06em;">Plus Cylinder</div>
+                <div id="tx_od_plus" class="font-monospace fw-bold fs-6"></div>
+                <div class="text-muted small mt-1">SE: <span id="tx_od_se_plus" class="fw-semibold text-body"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OS result -->
+        <div class="mb-3">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge bg-success">OS</span>
+            <span class="text-muted small">Left Eye</span>
+          </div>
+          <div class="row g-2">
+            <div class="col-md-5">
+              <div class="rx-card border rounded p-3 text-center">
+                <div class="text-muted small mb-1 fw-semibold text-uppercase" style="letter-spacing:.06em;">Minus Cylinder</div>
+                <div id="tx_os_minus" class="font-monospace fw-bold fs-6"></div>
+                <div class="text-muted small mt-1">SE: <span id="tx_os_se_minus" class="fw-semibold text-body"></span></div>
+              </div>
+            </div>
+            <div class="col-md-2 d-flex align-items-center justify-content-center">
+              <i class="bi bi-arrow-left-right text-muted fs-4"></i>
+            </div>
+            <div class="col-md-5">
+              <div class="rx-card border rounded p-3 text-center rx-card-plus">
+                <div class="text-muted small mb-1 fw-semibold text-uppercase" style="letter-spacing:.06em;">Plus Cylinder</div>
+                <div id="tx_os_plus" class="font-monospace fw-bold fs-6"></div>
+                <div class="text-muted small mt-1">SE: <span id="tx_os_se_plus" class="fw-semibold text-body"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="txError" class="alert alert-danger d-none"></div>
+      </div>
+    </div>
+  </div><!-- /transposePane -->
+
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       TAB 2 — Power Cross Visualizer
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <div class="tab-pane fade" id="powercrossPane" role="tabpanel">
+    <div class="row g-4">
+      <!-- Input column -->
+      <div class="col-lg-4">
+        <h5 class="fw-semibold mb-3"><i class="bi bi-sliders me-2 text-primary"></i>Input</h5>
+        <div class="mb-2">
+          <label class="form-label small mb-1">Sphere (D)</label>
+          <input type="number" id="pc_sph" class="form-control form-control-sm font-monospace"
+                 step="0.25" placeholder="-3.00" />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small mb-1">Cylinder (D)</label>
+          <input type="number" id="pc_cyl" class="form-control form-control-sm font-monospace"
+                 step="0.25" placeholder="-1.50" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small mb-1">Axis (&deg;, 1&ndash;180)</label>
+          <input type="number" id="pc_axis" class="form-control form-control-sm font-monospace"
+                 step="1" min="1" max="180" placeholder="090" />
+        </div>
+        <button id="btnPowerCross" class="btn btn-primary w-100 mb-3">
+          <i class="bi bi-plus-lg me-2"></i>Draw Power Cross
+        </button>
+
+        <!-- Breakdown text -->
+        <div id="pcBreakdown" class="d-none">
+          <hr />
+          <h6 class="fw-semibold mb-2">Breakdown</h6>
+          <table class="table table-sm table-borderless mb-0" style="font-size:0.85rem;">
+            <tbody>
+              <tr>
+                <td class="text-muted">Axis meridian (<span id="pc_axis_label"></span>&deg;):</td>
+                <td class="font-monospace fw-bold" id="pc_meridian1"></td>
+              </tr>
+              <tr>
+                <td class="text-muted">Perp. meridian (<span id="pc_perp_label"></span>&deg;):</td>
+                <td class="font-monospace fw-bold" id="pc_meridian2"></td>
+              </tr>
+              <tr>
+                <td class="text-muted">Steep meridian:</td>
+                <td id="pc_steep" class="fw-semibold"></td>
+              </tr>
+              <tr>
+                <td class="text-muted">SE:</td>
+                <td class="font-monospace fw-bold" id="pc_se"></td>
+              </tr>
+            </tbody>
+          </table>
+          <button id="btnCopyTransposed" class="btn btn-outline-secondary btn-sm w-100 mt-2">
+            <i class="bi bi-clipboard me-1"></i>Copy Transposed Form
+          </button>
+          <div id="pcCopyConfirm" class="text-success small mt-1 d-none">
+            <i class="bi bi-check2 me-1"></i>Copied to clipboard
+          </div>
+        </div>
+      </div>
+
+      <!-- SVG column -->
+      <div class="col-lg-8 d-flex flex-column align-items-center">
+        <h5 class="fw-semibold mb-3"><i class="bi bi-diagram-2 me-2 text-primary"></i>Power Cross</h5>
+        <div id="pcPlaceholder" class="text-muted text-center py-5">
+          <i class="bi bi-plus-lg" style="font-size:3rem;opacity:0.2;"></i>
+          <div class="mt-2" style="font-size:0.9rem;">Enter values and click Draw Power Cross</div>
+        </div>
+        <svg id="powerCrossSvg" width="300" height="300" viewBox="0 0 300 300"
+             xmlns="http://www.w3.org/2000/svg"
+             class="d-none" style="overflow:visible;">
+        </svg>
+        <div id="pcLegend" class="d-none mt-3 d-flex gap-3 flex-wrap justify-content-center" style="font-size:0.8rem;">
+          <span><span class="legend-dot" style="background:#dc3545;"></span> Minus power</span>
+          <span><span class="legend-dot" style="background:#0d6efd;"></span> Plus power</span>
+          <span><span class="legend-dot" style="background:#6c757d;"></span> Plano (0.00)</span>
+        </div>
+      </div>
+    </div>
+  </div><!-- /powercrossPane -->
+
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       TAB 3 — Prism Calculator (Prentice's Rule)
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <div class="tab-pane fade" id="prismPane" role="tabpanel">
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <h5 class="fw-semibold mb-3"><i class="bi bi-triangle me-2 text-primary"></i>Prentice&rsquo;s Rule</h5>
+        <p class="text-muted small">
+          Prism (&Delta;) = Power (D) &times; Decentration (cm)<br />
+          Used when a lens is decentered from the optical centre.
+        </p>
+
+        <!-- Mode toggle -->
+        <div class="btn-group btn-group-sm mb-3 w-100" role="group" id="prismModeGroup">
+          <input type="radio" class="btn-check" name="prismMode" id="prismModeForward" value="forward" checked />
+          <label class="btn btn-outline-primary" for="prismModeForward">
+            <i class="bi bi-arrow-right me-1"></i>Power &rarr; Prism
+          </label>
+          <input type="radio" class="btn-check" name="prismMode" id="prismModeReverse" value="reverse" />
+          <label class="btn btn-outline-primary" for="prismModeReverse">
+            <i class="bi bi-arrow-left me-1"></i>Prism &rarr; Decentration
+          </label>
+        </div>
+
+        <!-- Forward mode -->
+        <div id="prismForwardFields">
+          <div class="mb-2">
+            <label class="form-label small mb-1">Lens Power (D)</label>
+            <input type="number" id="pr_power" class="form-control form-control-sm font-monospace"
+                   step="0.25" placeholder="-4.00" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1">Decentration (mm)</label>
+            <input type="number" id="pr_dec" class="form-control form-control-sm font-monospace"
+                   step="0.5" min="0" placeholder="5.0" />
+          </div>
+          <div class="mb-3">
+            <label class="form-label small mb-1">Direction</label>
+            <select id="pr_dir" class="form-select form-select-sm">
+              <option value="in">Decentered Inward (Base Out)</option>
+              <option value="out">Decentered Outward (Base In)</option>
+              <option value="up">Decentered Upward (Base Down)</option>
+              <option value="down">Decentered Downward (Base Up)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Reverse mode -->
+        <div id="prismReverseFields" class="d-none">
+          <div class="mb-2">
+            <label class="form-label small mb-1">Lens Power (D)</label>
+            <input type="number" id="pr_power_rev" class="form-control form-control-sm font-monospace"
+                   step="0.25" placeholder="-4.00" />
+          </div>
+          <div class="mb-3">
+            <label class="form-label small mb-1">Desired Prism (&Delta;)</label>
+            <input type="number" id="pr_prism_desired" class="form-control form-control-sm font-monospace"
+                   step="0.1" min="0" placeholder="2.0" />
+          </div>
+        </div>
+
+        <button id="btnPrism" class="btn btn-primary w-100">
+          <i class="bi bi-calculator me-2"></i>Calculate
+        </button>
+      </div>
+
+      <!-- Result column -->
+      <div class="col-lg-7">
+        <div id="prismResult" class="d-none">
+          <h5 class="fw-semibold mb-3"><i class="bi bi-check2-circle me-2 text-success"></i>Result</h5>
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <div class="card text-center h-100">
+                <div class="card-body py-4">
+                  <div class="text-muted small mb-1 fw-semibold text-uppercase" style="letter-spacing:.06em;" id="prismResultLabel">Prism Induced</div>
+                  <div class="display-6 fw-bold text-primary" id="prismResultValue">—</div>
+                  <div class="text-muted small" id="prismResultUnit">prism diopters (&Delta;)</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-6">
+              <div class="card text-center h-100">
+                <div class="card-body py-4">
+                  <div class="text-muted small mb-1 fw-semibold text-uppercase" style="letter-spacing:.06em;">Direction</div>
+                  <div class="fs-4 fw-bold" id="prismResultDir">—</div>
+                  <div class="text-muted small" id="prismResultDirNote"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-3 p-3 border rounded" style="font-size:0.85rem;" id="prismFormula"></div>
+        </div>
+        <div id="prismPlaceholder" class="text-muted text-center py-5">
+          <i class="bi bi-triangle" style="font-size:3rem;opacity:0.2;"></i>
+          <div class="mt-2" style="font-size:0.9rem;">Enter values and click Calculate</div>
+        </div>
+        <div id="prismError" class="alert alert-danger d-none mt-3"></div>
+
+        <!-- Quick reference -->
+        <div class="mt-4 p-3 rounded border bg-body-secondary" style="font-size:0.8rem;">
+          <strong class="d-block mb-2">Prentice&rsquo;s Rule reference:</strong>
+          <code>Prism (&Delta;) = Power (D) &times; Decentration (cm)</code><br />
+          <code>Decentration (cm) = Prism (&Delta;) &div; Power (D)</code><br />
+          <span class="text-muted">Note: 1 cm = 10 mm. Enter decentration in mm above — it is converted automatically.</span>
+        </div>
+      </div>
+    </div>
+  </div><!-- /prismPane -->
+
+
+  <!-- ══════════════════════════════════════════════════════════════════════════
+       TAB 4 — Compare Blanks
+       ══════════════════════════════════════════════════════════════════════════ -->
+  <div class="tab-pane fade" id="comparePane" role="tabpanel">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="fw-semibold mb-0"><i class="bi bi-layout-split me-2 text-primary"></i>Blank Comparison</h5>
+      <div class="d-flex gap-2">
+        <button id="btnClearComparison" class="btn btn-outline-danger btn-sm">
+          <i class="bi bi-trash me-1"></i>Clear All
+        </button>
+        <a id="btnOpenComparison" href="#" class="btn btn-primary btn-sm" target="_blank">
+          <i class="bi bi-box-arrow-up-right me-1"></i>Open Full Comparison
+        </a>
+      </div>
+    </div>
+
+    <div id="compareQueueEmpty" class="text-muted text-center py-5">
+      <i class="bi bi-layout-split" style="font-size:3rem;opacity:0.2;"></i>
+      <div class="mt-2">No blanks queued for comparison.</div>
+      <div class="small mt-1">Click <strong>+ Compare</strong> on any inventory row to add a blank (max 4).</div>
+      <a href="{{ url_for('index') }}" class="btn btn-outline-primary btn-sm mt-3">
+        <i class="bi bi-house me-1"></i>Go to Dashboard
+      </a>
+    </div>
+
+    <div id="compareQueueList" class="d-none">
+      <div class="row g-3 mb-3" id="compareQueueCards"></div>
+      <div class="alert alert-info small">
+        <i class="bi bi-info-circle me-1"></i>
+        Up to 4 blanks can be compared at once. Use the full comparison page for a detailed side-by-side table.
+      </div>
+    </div>
+  </div><!-- /comparePane -->
+
+</div><!-- /tab-content -->
+{% endblock %}
+
+
+{% block scripts %}
+<style>
+  /* ── Tab content surface ──────────────────────────────────────────────────── */
+  .tab-content.bg-surface {
+    background-color: var(--surface) !important;
+    border-color: var(--border) !important;
+  }
+  /* ── Rx prescription card ─────────────────────────────────────────────────── */
+  .rx-card {
+    background: var(--surface-raised);
+    border-color: var(--border) !important;
+    min-height: 90px;
+  }
+  .rx-card-plus {
+    border-color: #0d6efd !important;
+    background: rgba(13,110,253,0.04);
+  }
+  [data-theme="dark"] .rx-card-plus {
+    background: rgba(13,110,253,0.08);
+  }
+  /* ── Power cross legend dot ──────────────────────────────────────────────── */
+  .legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 4px;
+  }
+  /* ── Compare queue card ──────────────────────────────────────────────────── */
+  .compare-queue-card {
+    border: 2px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+    background: var(--surface-raised);
+    position: relative;
+  }
+  .compare-queue-card .remove-btn {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+  }
+</style>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════════════
+   1. Rx Transposition Calculator
+   ════════════════════════════════════════════════════════════════════════════ */
+(function () {
+  function fmtPower(v) {
+    // Always show sign, 2 decimal places
+    return (v >= 0 ? '+' : '') + v.toFixed(2);
+  }
+
+  function fmtRx(sph, cyl, axis) {
+    if (cyl === 0 || cyl === null) {
+      return fmtPower(sph) + ' DS';
+    }
+    const ax = String(axis).padStart(3, '0');
+    return fmtPower(sph) + ' ' + fmtPower(cyl) + ' &times; ' + ax;
+  }
+
+  function transpose(sph, cyl, axis) {
+    const newSph = sph + cyl;
+    const newCyl = -cyl;
+    let newAxis = axis + 90;
+    if (newAxis > 180) newAxis -= 180;
+    if (newAxis < 1)   newAxis += 180;
+    return { sph: newSph, cyl: newCyl, axis: newAxis };
+  }
+
+  function se(sph, cyl) {
+    return sph + cyl / 2;
+  }
+
+  function processEye(sphId, cylId, axisId, minusIds, plusIds, seMinusId, sePlusId) {
+    const sphVal  = parseFloat(document.getElementById(sphId).value);
+    const cylVal  = parseFloat(document.getElementById(cylId).value) || 0;
+    const axisVal = parseInt(document.getElementById(axisId).value)  || 0;
+
+    if (isNaN(sphVal)) return null; // eye not filled in
+
+    // Determine which form was entered and compute both
+    let minusSph, minusCyl, minusAxis, plusSph, plusCyl, plusAxis;
+
+    if (cylVal <= 0) {
+      // Already in minus cylinder form
+      minusSph  = sphVal; minusCyl  = cylVal; minusAxis = axisVal;
+      const t   = transpose(sphVal, cylVal, axisVal);
+      plusSph   = t.sph; plusCyl   = t.cyl; plusAxis  = t.axis;
+    } else {
+      // Already in plus cylinder form
+      plusSph   = sphVal; plusCyl   = cylVal; plusAxis  = axisVal;
+      const t   = transpose(sphVal, cylVal, axisVal);
+      minusSph  = t.sph; minusCyl  = t.cyl; minusAxis = t.axis;
+    }
+
+    document.getElementById(minusIds).innerHTML = fmtRx(minusSph, minusCyl, minusAxis);
+    document.getElementById(plusIds).innerHTML  = fmtRx(plusSph,  plusCyl,  plusAxis);
+    document.getElementById(seMinusId).textContent = fmtPower(se(minusSph, minusCyl));
+    document.getElementById(sePlusId).textContent  = fmtPower(se(plusSph,  plusCyl));
+    return true;
+  }
+
+  document.getElementById('btnTranspose').addEventListener('click', function () {
+    const err     = document.getElementById('txError');
+    const results = document.getElementById('txResults');
+    err.classList.add('d-none');
+
+    const odOk = processEye('tx_od_sph','tx_od_cyl','tx_od_axis',
+                             'tx_od_minus','tx_od_plus','tx_od_se_minus','tx_od_se_plus');
+    const osOk = processEye('tx_os_sph','tx_os_cyl','tx_os_axis',
+                             'tx_os_minus','tx_os_plus','tx_os_se_minus','tx_os_se_plus');
+
+    if (!odOk && !osOk) {
+      err.textContent = 'Please enter a sphere value for at least one eye.';
+      err.classList.remove('d-none');
+      results.style.display = 'none';
+      return;
+    }
+
+    // Hide incomplete eye result rows gracefully
+    if (!odOk) document.querySelector('#txResults .mb-3:first-of-type').style.display = 'none';
+    else        document.querySelector('#txResults .mb-3:first-of-type').style.display = '';
+    if (!osOk) document.querySelectorAll('#txResults .mb-3')[1].style.display = 'none';
+    else        document.querySelectorAll('#txResults .mb-3')[1].style.display = '';
+
+    results.style.display = '';
+  });
+
+  // Also run on Enter key
+  ['tx_od_sph','tx_od_cyl','tx_od_axis','tx_os_sph','tx_os_cyl','tx_os_axis'].forEach(function (id) {
+    document.getElementById(id).addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') document.getElementById('btnTranspose').click();
+    });
+  });
+})();
+
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. Power Cross Visualizer
+   ════════════════════════════════════════════════════════════════════════════ */
+(function () {
+  function powerColor(val) {
+    if (Math.abs(val) < 0.001) return '#6c757d';
+    return val < 0 ? '#dc3545' : '#0d6efd';
+  }
+
+  function fmtD(v) {
+    return (v >= 0 ? '+' : '') + v.toFixed(2) + ' D';
+  }
+
+  function drawPowerCross(sph, cyl, axis) {
+    const svg   = document.getElementById('powerCrossSvg');
+    const cx = 150, cy = 150, armLen = 110, tickLen = 10;
+
+    // Powers on the two principal meridians
+    const power1 = sph;            // power at axis meridian
+    const power2 = sph + cyl;     // power at perpendicular meridian (axis + 90)
+
+    // Convert axis to radians — optical axis is the meridian WITH the cylinder
+    // SVG: 0° = right, angles go clockwise; optics: 0° = horizontal, angles anticlockwise
+    // We invert Y because SVG Y is inverted vs standard Cartesian
+    const axisRad = (axis * Math.PI) / 180;
+
+    // Two arm directions (axis meridian, and its perpendicular)
+    const dx1 = Math.cos(axisRad);
+    const dy1 = -Math.sin(axisRad); // invert Y for SVG
+    const dx2 = Math.cos(axisRad + Math.PI / 2);
+    const dy2 = -Math.sin(axisRad + Math.PI / 2);
+
+    // Build SVG markup
+    let s = '';
+
+    // Axis meridian line (power1)
+    const col1 = powerColor(power1);
+    s += `<line x1="${cx - dx1*armLen}" y1="${cy - dy1*armLen}"
+               x2="${cx + dx1*armLen}" y2="${cy + dy1*armLen}"
+               stroke="${col1}" stroke-width="3" stroke-linecap="round"/>`;
+
+    // Perp meridian line (power2)
+    const col2 = powerColor(power2);
+    s += `<line x1="${cx - dx2*armLen}" y1="${cy - dy2*armLen}"
+               x2="${cx + dx2*armLen}" y2="${cy + dy2*armLen}"
+               stroke="${col2}" stroke-width="3" stroke-linecap="round"/>`;
+
+    // Centre dot
+    s += `<circle cx="${cx}" cy="${cy}" r="5" fill="var(--text)" />`;
+
+    // Tick marks at arm ends
+    function tick(ex, ey, pdx, pdy) {
+      const tx = -pdy * tickLen / 2, ty = pdx * tickLen / 2;
+      return `<line x1="${ex+tx}" y1="${ey+ty}" x2="${ex-tx}" y2="${ey-ty}"
+                    stroke="var(--text-muted)" stroke-width="1.5"/>`;
+    }
+    s += tick(cx + dx1*armLen, cy + dy1*armLen, dx1, dy1);
+    s += tick(cx - dx1*armLen, cy - dy1*armLen, dx1, dy1);
+    s += tick(cx + dx2*armLen, cy + dy2*armLen, dx2, dy2);
+    s += tick(cx - dx2*armLen, cy - dy2*armLen, dx2, dy2);
+
+    // Power labels — placed just beyond the arm tip, outset by 22px
+    const LO = armLen + 22;
+    function labelPos(ddx, ddy, text, color, align) {
+      const lx = cx + ddx * LO;
+      const ly = cy + ddy * LO;
+      const anchor = align || 'middle';
+      return `<text x="${lx.toFixed(1)}" y="${(ly+4).toFixed(1)}"
+                    text-anchor="${anchor}" font-size="13" font-weight="700"
+                    font-family="monospace" fill="${color}">${text}</text>`;
+    }
+
+    // Place labels on positive arm tips only (less clutter)
+    s += labelPos( dx1,  dy1, fmtD(power1), col1);
+    s += labelPos(-dx1, -dy1, fmtD(power1), col1);
+    s += labelPos( dx2,  dy2, fmtD(power2), col2);
+    s += labelPos(-dx2, -dy2, fmtD(power2), col2);
+
+    // Axis angle annotation (small arc + label near centre)
+    const arcR = 28;
+    const arcEnd = (axis % 180 === 0) ? 0.001 : axis;
+    const arcRad = (arcEnd * Math.PI) / 180;
+    const arcX   = cx + arcR * Math.cos(arcRad);
+    const arcY   = cy - arcR * Math.sin(arcRad);
+    s += `<path d="M ${cx+arcR},${cy} A ${arcR},${arcR} 0 0,0 ${arcX.toFixed(1)},${arcY.toFixed(1)}"
+               fill="none" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3,2"/>`;
+    const midRad = arcRad / 2;
+    s += `<text x="${(cx + (arcR+14)*Math.cos(midRad)).toFixed(1)}"
+               y="${(cy - (arcR+14)*Math.sin(midRad) + 4).toFixed(1)}"
+               font-size="10" fill="var(--text-muted)" text-anchor="middle">${axis}&deg;</text>`;
+
+    svg.innerHTML = s;
+  }
+
+  document.getElementById('btnPowerCross').addEventListener('click', function () {
+    const sph  = parseFloat(document.getElementById('pc_sph').value);
+    const cyl  = parseFloat(document.getElementById('pc_cyl').value) || 0;
+    const axis = parseInt(document.getElementById('pc_axis').value)  || 90;
+
+    if (isNaN(sph)) {
+      alert('Please enter a sphere value.');
+      return;
+    }
+    if (axis < 1 || axis > 180) {
+      alert('Axis must be between 1 and 180.');
+      return;
+    }
+
+    const power1 = sph;
+    const power2 = sph + cyl;
+    const perpAxis = axis > 90 ? axis - 90 : axis + 90;
+
+    // Show SVG
+    document.getElementById('pcPlaceholder').classList.add('d-none');
+    document.getElementById('powerCrossSvg').classList.remove('d-none');
+    document.getElementById('pcLegend').classList.remove('d-none');
+    drawPowerCross(sph, cyl, axis);
+
+    // Breakdown text
+    const steep = Math.abs(power1) >= Math.abs(power2)
+      ? axis + '° (' + (power1 >= 0 ? '+' : '') + power1.toFixed(2) + ' D)'
+      : perpAxis + '° (' + (power2 >= 0 ? '+' : '') + power2.toFixed(2) + ' D)';
+
+    document.getElementById('pc_axis_label').textContent = axis;
+    document.getElementById('pc_perp_label').textContent = perpAxis;
+    document.getElementById('pc_meridian1').textContent  = (power1 >= 0 ? '+' : '') + power1.toFixed(2) + ' D';
+    document.getElementById('pc_meridian2').textContent  = (power2 >= 0 ? '+' : '') + power2.toFixed(2) + ' D';
+    document.getElementById('pc_steep').textContent      = steep;
+    const seVal = sph + cyl / 2;
+    document.getElementById('pc_se').textContent = (seVal >= 0 ? '+' : '') + seVal.toFixed(2) + ' D';
+    document.getElementById('pcBreakdown').classList.remove('d-none');
+
+    // Store transposed form on copy button
+    const txCyl   = -cyl;
+    const txSph   = sph + cyl;
+    let txAxis    = axis + 90;
+    if (txAxis > 180) txAxis -= 180;
+    const sign = function(v) { return (v >= 0 ? '+' : '') + v.toFixed(2); };
+    const transposedText = sign(txSph) + ' ' + sign(txCyl) + ' x' + String(txAxis).padStart(3,'0');
+    document.getElementById('btnCopyTransposed').dataset.transposed = transposedText;
+  });
+
+  document.getElementById('btnCopyTransposed').addEventListener('click', function () {
+    const text = this.dataset.transposed || '';
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(function () {
+      document.getElementById('pcCopyConfirm').classList.remove('d-none');
+      setTimeout(function () {
+        document.getElementById('pcCopyConfirm').classList.add('d-none');
+      }, 2000);
+    }).catch(function () {
+      prompt('Copy this transposed Rx:', text);
+    });
+  });
+
+  // Enter key support
+  ['pc_sph','pc_cyl','pc_axis'].forEach(function (id) {
+    document.getElementById(id).addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') document.getElementById('btnPowerCross').click();
+    });
+  });
+})();
+
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. Prism Calculator (Prentice's Rule)
+   ════════════════════════════════════════════════════════════════════════════ */
+(function () {
+  const dirMap = {
+    in:   { prismDir: 'Base Out',  note: 'Decentered nasally' },
+    out:  { prismDir: 'Base In',   note: 'Decentered temporally' },
+    up:   { prismDir: 'Base Down', note: 'Decentered superiorly' },
+    down: { prismDir: 'Base Up',   note: 'Decentered inferiorly' },
+  };
+
+  // Mode toggle
+  document.querySelectorAll('input[name="prismMode"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      const forward = document.getElementById('prismModeForward').checked;
+      document.getElementById('prismForwardFields').classList.toggle('d-none', !forward);
+      document.getElementById('prismReverseFields').classList.toggle('d-none', forward);
+    });
+  });
+
+  document.getElementById('btnPrism').addEventListener('click', function () {
+    const err = document.getElementById('prismError');
+    err.classList.add('d-none');
+
+    const forward = document.getElementById('prismModeForward').checked;
+
+    if (forward) {
+      const power = parseFloat(document.getElementById('pr_power').value);
+      const decMm = parseFloat(document.getElementById('pr_dec').value);
+      const dir   = document.getElementById('pr_dir').value;
+
+      if (isNaN(power) || isNaN(decMm) || decMm < 0) {
+        err.textContent = 'Please enter valid power and decentration values.';
+        err.classList.remove('d-none');
+        document.getElementById('prismPlaceholder').classList.remove('d-none');
+        document.getElementById('prismResult').classList.add('d-none');
+        return;
+      }
+
+      const decCm  = decMm / 10;
+      const prism  = Math.abs(power) * decCm;
+      const dinfo  = dirMap[dir] || { prismDir: '—', note: '' };
+
+      document.getElementById('prismResultLabel').textContent  = 'Prism Induced';
+      document.getElementById('prismResultValue').textContent  = prism.toFixed(2);
+      document.getElementById('prismResultUnit').textContent   = 'prism diopters (\u0394)';
+      document.getElementById('prismResultDir').textContent    = dinfo.prismDir;
+      document.getElementById('prismResultDirNote').textContent = dinfo.note;
+      document.getElementById('prismFormula').innerHTML =
+        '<i class="bi bi-info-circle me-1 text-primary"></i>' +
+        'Prentice\'s Rule: <strong>\u0394 = |F| \u00d7 d(cm)</strong> = |' +
+        power.toFixed(2) + '| \u00d7 ' + decCm.toFixed(2) + ' = <strong>' +
+        prism.toFixed(2) + '\u0394</strong>';
+
+    } else {
+      const power        = parseFloat(document.getElementById('pr_power_rev').value);
+      const prismDesired = parseFloat(document.getElementById('pr_prism_desired').value);
+
+      if (isNaN(power) || isNaN(prismDesired) || Math.abs(power) < 0.01) {
+        err.textContent = 'Please enter valid power and desired prism values. Power cannot be zero.';
+        err.classList.remove('d-none');
+        document.getElementById('prismPlaceholder').classList.remove('d-none');
+        document.getElementById('prismResult').classList.add('d-none');
+        return;
+      }
+
+      const decCm = prismDesired / Math.abs(power);
+      const decMm = decCm * 10;
+
+      document.getElementById('prismResultLabel').textContent  = 'Decentration Needed';
+      document.getElementById('prismResultValue').textContent  = decMm.toFixed(1);
+      document.getElementById('prismResultUnit').textContent   = 'mm';
+      document.getElementById('prismResultDir').textContent    = decCm.toFixed(2) + ' cm';
+      document.getElementById('prismResultDirNote').textContent = 'from optical centre';
+      document.getElementById('prismFormula').innerHTML =
+        '<i class="bi bi-info-circle me-1 text-primary"></i>' +
+        'Prentice\'s Rule reversed: <strong>d(cm) = \u0394 / |F|</strong> = ' +
+        prismDesired.toFixed(2) + ' / |' + power.toFixed(2) + '| = <strong>' +
+        decCm.toFixed(2) + ' cm (' + decMm.toFixed(1) + ' mm)</strong>';
+    }
+
+    document.getElementById('prismPlaceholder').classList.add('d-none');
+    document.getElementById('prismResult').classList.remove('d-none');
+  });
+
+  ['pr_power','pr_dec','pr_power_rev','pr_prism_desired'].forEach(function (id) {
+    document.getElementById(id).addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') document.getElementById('btnPrism').click();
+    });
+  });
+})();
+
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. Compare Blanks — localStorage queue management
+   ════════════════════════════════════════════════════════════════════════════ */
+(function () {
+  const STORE_KEY = 'lens-compare-queue';
+
+  function loadQueue() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+    catch (e) { return []; }
+  }
+
+  function saveQueue(q) {
+    localStorage.setItem(STORE_KEY, JSON.stringify(q));
+  }
+
+  function renderQueue() {
+    const q = loadQueue();
+    const emptyEl  = document.getElementById('compareQueueEmpty');
+    const listEl   = document.getElementById('compareQueueList');
+    const cardsEl  = document.getElementById('compareQueueCards');
+    const openBtn  = document.getElementById('btnOpenComparison');
+
+    if (q.length === 0) {
+      emptyEl.classList.remove('d-none');
+      listEl.classList.add('d-none');
+      return;
+    }
+
+    emptyEl.classList.add('d-none');
+    listEl.classList.remove('d-none');
+
+    cardsEl.innerHTML = '';
+    q.forEach(function (item) {
+      const col = document.createElement('div');
+      col.className = 'col-sm-6 col-lg-3';
+      col.innerHTML =
+        '<div class="compare-queue-card">' +
+          '<button class="btn btn-sm btn-outline-danger remove-btn" data-id="' + item.id + '" title="Remove">' +
+            '<i class="bi bi-x"></i>' +
+          '</button>' +
+          '<div class="fw-semibold small">' + escHtml(item.material) + '</div>' +
+          '<div class="text-muted small">Drawer: <strong>' + escHtml(item.drawer) + '</strong></div>' +
+          '<div class="text-muted small font-monospace">' + escHtml(item.power_range) + '</div>' +
+          '<div class="text-muted small">Qty: <strong>' + item.qty + '</strong></div>' +
+        '</div>';
+      cardsEl.appendChild(col);
+    });
+
+    // Remove buttons
+    cardsEl.querySelectorAll('.remove-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const id  = parseInt(btn.dataset.id);
+        const nq  = loadQueue().filter(function (x) { return x.id !== id; });
+        saveQueue(nq);
+        renderQueue();
+        updateFloatingBar();
+      });
+    });
+
+    // Open comparison URL
+    const ids = q.map(function (x) { return x.id; }).join(',');
+    openBtn.href = '/tools/compare?ids=' + ids;
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  document.getElementById('btnClearComparison').addEventListener('click', function () {
+    saveQueue([]);
+    renderQueue();
+    updateFloatingBar();
+  });
+
+  // Render on page load (Compare tab activated)
+  document.getElementById('compare-tab').addEventListener('shown.bs.tab', renderQueue);
+  renderQueue(); // in case loaded directly
+})();
+</script>
+{% endblock %}

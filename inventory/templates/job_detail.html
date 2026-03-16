@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block title %}{{ job.job_number }} — Job Detail — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center mb-4 gap-2 flex-wrap">
+  <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div class="me-auto">
+    <h2 class="mb-0 d-flex align-items-center gap-2 flex-wrap">
+      <span class="font-monospace">{{ job.job_number }}</span>
+      <span class="badge bg-{{ job.status_badge_class }} fs-6">
+        {{ job.status.replace('_',' ').title() }}
+      </span>
+      {% if job.priority == 'rush' %}
+        <span class="badge bg-danger">Rush</span>
+      {% elif job.priority == 'low' %}
+        <span class="badge bg-secondary">Low Priority</span>
+      {% endif %}
+    </h2>
+    {% if job.patient_name %}
+      <div class="text-muted mt-1">
+        <i class="bi bi-person me-1"></i>{{ job.patient_name }}
+        {% if job.patient_ref %}
+          <span class="ms-2 font-monospace small">{{ job.patient_ref }}</span>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="{{ url_for('job_match', job_id=job.id) }}" class="btn btn-outline-primary">
+      <i class="bi bi-bullseye me-1"></i>Rematch Blanks
+    </a>
+    {% if job.status not in ['complete', 'on_hold'] %}
+      {% if job.next_status %}
+        <form method="post" action="{{ url_for('job_advance', job_id=job.id) }}" class="d-inline">
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-arrow-right-circle me-1"></i>{{ job.next_status_label }}
+          </button>
+        </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('job_hold', job_id=job.id) }}" class="d-inline">
+        <button type="submit" class="btn btn-outline-warning">
+          <i class="bi bi-pause-circle me-1"></i>Hold
+        </button>
+      </form>
+      <button type="button" class="btn btn-dark border border-warning"
+              style="color:#ffd700;"
+              onclick="startSpeedRun(window._activeTechName || 'Unknown', '{{ job.job_number }}')"
+              title="Race to pull this job and post your time to the leaderboard">
+        &#x26A1; Speed Run
+      </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Status timeline -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body py-3">
+    <div class="d-flex align-items-center gap-0 flex-wrap" id="statusTimeline">
+      {% set steps = ['pending','matched','pulled','surfacing','complete'] %}
+      {% for step in steps %}
+        {% set is_done     = (steps.index(step) < steps.index(job.status)) if job.status in steps else false %}
+        {% set is_current  = (job.status == step) %}
+        {% set is_hold     = (job.status == 'on_hold') %}
+        <div class="timeline-step
+          {% if is_current %}active{% elif is_done %}done{% endif %}">
+          <div class="timeline-dot"></div>
+          <div class="timeline-label">{{ step.replace('_',' ').title() }}</div>
+        </div>
+        {% if not loop.last %}
+          <div class="timeline-line {% if is_done %}done{% endif %}"></div>
+        {% endif %}
+      {% endfor %}
+      {% if job.status == 'on_hold' %}
+        <div class="ms-3">
+          <span class="badge bg-danger fs-6">On Hold</span>
+        </div>
+      {% endif %}
+    </div>
+    {% if job.created_at %}
+      <div class="text-muted small mt-2">
+        Created: {{ job.created_at.strftime('%b %d, %Y at %I:%M %p') }}
+        {% if job.completed_at %}
+          &nbsp;&mdash;&nbsp;Completed: {{ job.completed_at.strftime('%b %d, %Y at %I:%M %p') }}
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+
+  <!-- Rx details -->
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header fw-semibold"><i class="bi bi-eyeglasses me-1"></i>Prescription</div>
+      <div class="card-body p-0">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>Eye</th>
+              <th>Sphere</th>
+              <th>Cylinder</th>
+              <th>Axis</th>
+              <th>Add</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge bg-primary px-2">OD</span></td>
+              <td class="font-monospace fw-semibold">
+                {{ '%+.2f'|format(job.od_sphere) if job.od_sphere is not none else '—' }}
+              </td>
+              <td class="font-monospace">
+                {{ '%+.2f'|format(job.od_cylinder) if job.od_cylinder is not none else '—' }}
+              </td>
+              <td class="font-monospace">
+                {{ '%03d'|format(job.od_axis) if job.od_axis else '—' }}
+              </td>
+              <td class="font-monospace">
+                {{ '%+.2f'|format(job.od_add) if job.od_add is not none else '—' }}
+              </td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-success px-2">OS</span></td>
+              <td class="font-monospace fw-semibold">
+                {{ '%+.2f'|format(job.os_sphere) if job.os_sphere is not none else '—' }}
+              </td>
+              <td class="font-monospace">
+                {{ '%+.2f'|format(job.os_cylinder) if job.os_cylinder is not none else '—' }}
+              </td>
+              <td class="font-monospace">
+                {{ '%03d'|format(job.os_axis) if job.os_axis else '—' }}
+              </td>
+              <td class="font-monospace">
+                {{ '%+.2f'|format(job.os_add) if job.os_add is not none else '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        {% if job.frame_pd or job.frame_size %}
+          <div class="px-3 py-2 text-muted small border-top">
+            {% if job.frame_pd %}PD: <strong>{{ job.frame_pd }} mm</strong>{% endif %}
+            {% if job.frame_size %}&nbsp;&mdash;&nbsp;Frame: <strong>{{ job.frame_size }}</strong>{% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Assigned blanks -->
+  <div class="col-lg-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header fw-semibold d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-archive me-1"></i>Assigned Blanks</span>
+        {% if job.status in ['matched', 'pending'] and (job.od_blank or job.os_blank) %}
+          <form method="post" action="{{ url_for('job_confirm_pull', job_id=job.id) }}" class="d-inline">
+            <button type="submit" class="btn btn-sm btn-primary">
+              <i class="bi bi-box-arrow-down me-1"></i>Confirm Pull
+            </button>
+          </form>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        {% macro blank_card(eye_label, eye_class, blank) %}
+          <div class="d-flex align-items-start gap-3 mb-3
+              {% if not blank %}opacity-50{% endif %}">
+            <span class="badge {{ eye_class }} px-2 py-2 mt-1 fs-6">{{ eye_label }}</span>
+            {% if blank %}
+              <div class="flex-grow-1">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <span class="drawer-badge fs-6">{{ blank.drawer_location }}</span>
+                  <strong>{{ blank.material }}</strong>
+                  {% if blank.is_low_stock %}
+                    <span class="badge bg-warning text-dark">Low Stock</span>
+                  {% endif %}
+                </div>
+                <div class="text-muted small font-monospace">{{ blank.power_range_display }}</div>
+                <div class="text-muted small">
+                  BC {{ '%.2f'|format(blank.base_curve) }} &mdash;
+                  {{ '%.1f'|format(blank.diameter) }} mm &mdash;
+                  {{ blank.quantity }} in stock
+                </div>
+              </div>
+            {% else %}
+              <div class="text-muted fst-italic">No blank assigned.
+                <a href="{{ url_for('job_match', job_id=job.id) }}">Find match</a>
+              </div>
+            {% endif %}
+          </div>
+        {% endmacro %}
+
+        {{ blank_card('OD', 'bg-primary', job.od_blank) }}
+        <hr class="my-2" />
+        {{ blank_card('OS', 'bg-success', job.os_blank) }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Notes -->
+{% if job.notes %}
+<div class="card shadow-sm mb-4">
+  <div class="card-header fw-semibold"><i class="bi bi-journal-text me-1"></i>Notes</div>
+  <div class="card-body">{{ job.notes }}</div>
+</div>
+{% endif %}
+
+<div class="mt-2">
+  <a href="{{ url_for('jobs') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Back to Job Queue
+  </a>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<style>
+  /* ── Status timeline ─────────────────────────────────────────────────── */
+  #statusTimeline {
+    gap: 0;
+  }
+  .timeline-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .timeline-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--bg-secondary);
+    border: 2px solid var(--border);
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .timeline-step.done .timeline-dot {
+    background: #198754;
+    border-color: #198754;
+  }
+  .timeline-step.active .timeline-dot {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 4px rgba(13,110,253,.2);
+  }
+  .timeline-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .timeline-step.done .timeline-label  { color: #198754; }
+  .timeline-step.active .timeline-label { color: #0d6efd; }
+
+  .timeline-line {
+    flex: 1;
+    height: 2px;
+    background: var(--border);
+    margin: 0 2px;
+    align-self: flex-start;
+    margin-top: 8px;
+    min-width: 20px;
+  }
+  .timeline-line.done { background: #198754; }
+</style>
+{% endblock %}

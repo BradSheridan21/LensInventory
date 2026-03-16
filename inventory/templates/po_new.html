@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}New Purchase Order — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-receipt me-2 text-primary"></i>New Purchase Order</h2>
+  <a href="{{ url_for('purchase_orders') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Back
+  </a>
+</div>
+
+{% if not suppliers %}
+<div class="alert alert-warning">
+  <i class="bi bi-exclamation-triangle me-2"></i>
+  You need at least one active supplier before creating a purchase order.
+  <a href="{{ url_for('supplier_new') }}" class="alert-link">Add a supplier now.</a>
+</div>
+{% else %}
+
+<form method="post" action="{{ url_for('po_new') }}" id="poForm">
+  <div class="row g-4">
+    <!-- Left: PO header -->
+    <div class="col-lg-4">
+      <div class="card shadow-sm">
+        <div class="card-header fw-semibold">
+          <i class="bi bi-info-circle me-2 text-primary"></i>Order Details
+        </div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label for="supplier_id" class="form-label fw-semibold">Supplier <span class="text-danger">*</span></label>
+            <select class="form-select" id="supplier_id" name="supplier_id" required>
+              <option value="">— Select supplier —</option>
+              {% for s in suppliers %}
+              <option value="{{ s.id }}"
+                {% if prefill_supplier|string == s.id|string %}selected{% endif %}>
+                {{ s.name }}
+                {% if s.avg_lead_days %} ({{ s.avg_lead_days }}d lead){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label for="expected_at" class="form-label fw-semibold">Expected Delivery Date</label>
+            <input type="date" class="form-control" id="expected_at" name="expected_at">
+          </div>
+
+          <div class="mb-1">
+            <label for="notes" class="form-label fw-semibold">Notes</label>
+            <textarea class="form-control" id="notes" name="notes" rows="3"
+                      placeholder="Any special instructions or reference numbers..."></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Line items -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold"><i class="bi bi-list-ul me-2 text-primary"></i>Line Items</span>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="addLineBtn">
+            <i class="bi bi-plus-circle me-1"></i>Add Item
+          </button>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table align-middle mb-0" id="lineTable">
+              <thead class="table-dark">
+                <tr>
+                  <th style="min-width:240px;">Lens Blank</th>
+                  <th style="width:90px;" class="text-center">Qty</th>
+                  <th style="width:110px;" class="text-end">Unit Cost</th>
+                  <th style="width:110px;" class="text-end">Line Total</th>
+                  <th style="width:40px;"></th>
+                </tr>
+              </thead>
+              <tbody id="lineItems">
+                <!-- rows injected by JS -->
+              </tbody>
+              <tfoot>
+                <tr class="table-secondary">
+                  <td colspan="3" class="text-end fw-semibold">Estimated Total:</td>
+                  <td class="text-end fw-bold" id="grandTotal">&mdash;</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="card-footer text-muted small">
+          Unit cost is optional. Leave blank if prices are not yet confirmed.
+        </div>
+      </div>
+
+      <div class="d-flex gap-2 mt-3 justify-content-end">
+        <a href="{{ url_for('purchase_orders') }}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-check-lg me-1"></i>Create Purchase Order
+        </button>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+
+  // All lenses for the dropdown — built from server data
+  const LENSES = [
+    {% for lens in lenses %}
+    {
+      id: {{ lens.id }},
+      label: "{{ lens.drawer_location }} — {{ lens.material }} BC{{ '%.2f'|format(lens.base_curve) }} {{ lens.power_range_display }} ({{ lens.quantity }} in stock)",
+      drawer: "{{ lens.drawer_location }}",
+    },
+    {% endfor %}
+  ];
+
+  // Pre-fill items passed from Smart Reorder
+  const PREFILL = [
+    {% for item in prefill_items %}
+    { lens_id: {{ item.lens_id }}, qty: {{ item.qty }} },
+    {% endfor %}
+  ];
+
+  let rowCount = 0;
+
+  function buildLensOptions(selectedId) {
+    let opts = '<option value="">— Select lens blank —</option>';
+    LENSES.forEach(function (l) {
+      const sel = (selectedId && parseInt(selectedId) === l.id) ? 'selected' : '';
+      opts += `<option value="${l.id}" ${sel}>${l.label}</option>`;
+    });
+    return opts;
+  }
+
+  function addRow(lensId, qty, cost) {
+    const idx = rowCount++;
+    const tr = document.createElement('tr');
+    tr.className = 'line-row';
+    tr.innerHTML = `
+      <td>
+        <select class="form-select form-select-sm lens-sel" name="lens_id">
+          ${buildLensOptions(lensId)}
+        </select>
+      </td>
+      <td>
+        <input type="number" class="form-control form-control-sm text-center qty-input"
+               name="quantity" value="${qty || ''}" min="1" placeholder="0">
+      </td>
+      <td>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">$</span>
+          <input type="number" class="form-control cost-input" name="unit_cost"
+                 value="${cost || ''}" min="0" step="0.01" placeholder="0.00">
+        </div>
+      </td>
+      <td class="text-end line-total text-muted small">&mdash;</td>
+      <td>
+        <button type="button" class="btn btn-outline-danger btn-sm remove-row px-2">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </td>
+    `;
+    document.getElementById('lineItems').appendChild(tr);
+
+    tr.querySelector('.remove-row').addEventListener('click', function () {
+      tr.remove();
+      updateTotals();
+    });
+    tr.querySelector('.qty-input').addEventListener('input', updateTotals);
+    tr.querySelector('.cost-input').addEventListener('input', updateTotals);
+
+    updateTotals();
+    return tr;
+  }
+
+  function updateTotals() {
+    let grand = 0;
+    let hasAny = false;
+    document.querySelectorAll('.line-row').forEach(function (row) {
+      const qty = parseFloat(row.querySelector('.qty-input').value) || 0;
+      const cost = parseFloat(row.querySelector('.cost-input').value);
+      const cell = row.querySelector('.line-total');
+      if (!isNaN(cost) && cost > 0 && qty > 0) {
+        const total = qty * cost;
+        cell.textContent = '$' + total.toFixed(2);
+        grand += total;
+        hasAny = true;
+      } else {
+        cell.textContent = '—';
+      }
+    });
+    const gtEl = document.getElementById('grandTotal');
+    gtEl.textContent = hasAny ? '$' + grand.toFixed(2) : '—';
+  }
+
+  document.getElementById('addLineBtn').addEventListener('click', function () {
+    addRow(null, null, null);
+  });
+
+  // Pre-fill rows from Smart Reorder
+  if (PREFILL.length > 0) {
+    PREFILL.forEach(function (item) {
+      addRow(item.lens_id, item.qty, null);
+    });
+  } else {
+    // Start with one blank row
+    addRow(null, null, null);
+  }
+
+  // Auto-set expected date based on supplier lead time
+  const supplierSel = document.getElementById('supplier_id');
+  const expectedInput = document.getElementById('expected_at');
+  const leadDays = {
+    {% for s in suppliers %}
+    {{ s.id }}: {{ s.avg_lead_days }},
+    {% endfor %}
+  };
+  supplierSel.addEventListener('change', function () {
+    const sid = parseInt(this.value);
+    if (sid && leadDays[sid] && !expectedInput.value) {
+      const d = new Date();
+      d.setDate(d.getDate() + leadDays[sid]);
+      expectedInput.value = d.toISOString().split('T')[0];
+    }
+  });
+  // Trigger on load if pre-filled
+  if (supplierSel.value) supplierSel.dispatchEvent(new Event('change'));
+})();
+</script>
+{% endblock %}

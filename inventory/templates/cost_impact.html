@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Cost Impact Dashboard — OptiLab{% endblock %}
+{% block content %}
+<div class="cost-dashboard">
+  <div class="d-flex justify-content-between mb-4">
+    <div>
+      <h2 style="color:#ffd700;font-weight:900;">&#x1F4B0; COST IMPACT DASHBOARD</h2>
+      <p class="text-muted">Financial impact analysis &#x2014; Last 30 days</p>
+    </div>
+    <div id="totalFriction" class="friction-total card text-center p-3" style="min-width:150px;">
+      <div style="font-size:0.65rem;color:#ff6666;text-transform:uppercase;letter-spacing:2px;">Total Friction Cost</div>
+      <div id="frictionAmt" style="font-size:1.8rem;font-weight:900;color:#ff6666;">&#x2014;</div>
+    </div>
+  </div>
+
+  <!-- Main cost cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-3">
+      <div class="cost-card card p-3 text-center" style="border-color:rgba(255,100,100,0.3)!important;">
+        <div class="cost-icon">&#x1F5D1;&#xFE0F;</div>
+        <div class="cost-amount" id="wasteCost" style="color:#ff6666;">&#x2014;</div>
+        <div class="cost-label">Waste Cost</div>
+        <div id="wasteCount" class="cost-sub"></div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="cost-card card p-3 text-center" style="border-color:rgba(255,170,0,0.3)!important;">
+        <div class="cost-icon">&#x26A0;&#xFE0F;</div>
+        <div class="cost-amount" id="stockoutCost" style="color:#ffaa00;">&#x2014;</div>
+        <div class="cost-label">Opportunity Cost</div>
+        <div id="stockoutCount" class="cost-sub"></div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="cost-card card p-3 text-center" style="border-color:rgba(0,212,255,0.3)!important;">
+        <div class="cost-icon">&#x1F4E6;</div>
+        <div class="cost-amount" id="overstockCost" style="color:#00d4ff;">&#x2014;</div>
+        <div class="cost-label">Holding Cost</div>
+        <div id="overstockUnits" class="cost-sub"></div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="cost-card card p-3 text-center" style="border-color:rgba(0,255,136,0.3)!important;">
+        <div class="cost-icon">&#x2705;</div>
+        <div class="cost-amount" id="revEstimate" style="color:#00ff88;">&#x2014;</div>
+        <div class="cost-label">Est. Revenue</div>
+        <div id="jobsCompleted" class="cost-sub"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <!-- Inventory Value -->
+    <div class="col-md-6">
+      <div class="card p-3">
+        <div style="font-size:0.75rem;text-transform:uppercase;color:#888;letter-spacing:1px;">Total Inventory Asset Value</div>
+        <div id="invValue" style="font-size:2.5rem;font-weight:900;color:#ffd700;">&#x2014;</div>
+        <div class="text-muted small">Based on estimated material costs</div>
+      </div>
+    </div>
+    <!-- Rush premium -->
+    <div class="col-md-6">
+      <div class="card p-3">
+        <div style="font-size:0.75rem;text-transform:uppercase;color:#888;letter-spacing:1px;">Rush Job Premium Cost</div>
+        <div id="rushCost" style="font-size:2.5rem;font-weight:900;color:#ff8800;">&#x2014;</div>
+        <div id="rushCount" class="text-muted small"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Waste breakdown -->
+  <div class="card mb-3">
+    <div class="card-header">&#x1F5D1;&#xFE0F; Waste Cost by Reason</div>
+    <div class="card-body" id="wasteBreakdown">Loading...</div>
+  </div>
+</div>
+
+<style>
+.cost-card { background: rgba(255,255,255,0.02) !important; border: 1px solid; transition: transform 0.2s; }
+.cost-card:hover { transform: translateY(-2px); }
+.cost-icon { font-size: 2rem; margin-bottom: 4px; }
+.cost-amount { font-size: 1.8rem; font-weight: 900; line-height: 1; }
+.cost-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; color: #888; margin-top: 4px; }
+.cost-sub { font-size: 0.75rem; color: #666; margin-top: 4px; }
+</style>
+
+<script>
+async function loadCostData() {
+  let res;
+  try {
+    res = await fetch('/api/cost-impact');
+  } catch (e) {
+    document.getElementById('frictionAmt').textContent = 'Error';
+    return;
+  }
+
+  if (!res.ok) {
+    document.getElementById('frictionAmt').textContent = 'Error';
+    return;
+  }
+
+  const d = await res.json();
+
+  const fmt = v => '$' + v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+  document.getElementById('frictionAmt').textContent = fmt(d.total_friction_cost);
+  document.getElementById('wasteCost').textContent = fmt(d.waste.cost);
+  document.getElementById('wasteCount').textContent = d.waste.count + ' waste events';
+  document.getElementById('stockoutCost').textContent = fmt(d.stockout.opportunity_cost);
+  document.getElementById('stockoutCount').textContent = d.stockout.zero_skus + ' zero-stock SKUs';
+  document.getElementById('overstockCost').textContent = fmt(d.overstock.holding_cost);
+  document.getElementById('overstockUnits').textContent = d.overstock.excess_units + ' excess units';
+  document.getElementById('revEstimate').textContent = fmt(d.revenue.estimated);
+  document.getElementById('jobsCompleted').textContent = d.revenue.completed_jobs + ' jobs completed';
+  document.getElementById('invValue').textContent = fmt(d.inventory_value);
+  document.getElementById('rushCost').textContent = fmt(d.rush_jobs.premium_cost);
+  document.getElementById('rushCount').textContent = d.rush_jobs.count + ' rush jobs this period';
+
+  // Waste breakdown
+  const reasons = d.waste.by_reason;
+  const total = Object.values(reasons).reduce((a, b) => a + b, 0) || 1;
+  document.getElementById('wasteBreakdown').innerHTML = Object.keys(reasons).length === 0
+    ? '<p class="text-success text-center py-2">&#x2705; No waste recorded this period!</p>'
+    : Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([reason, cost]) => `
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+        <span style="min-width:120px;text-transform:capitalize;color:#ccc;">${reason.replace('_', ' ')}</span>
+        <div style="flex:1;background:rgba(255,255,255,0.05);border-radius:4px;height:10px;">
+          <div style="width:${(cost / total * 100).toFixed(0)}%;height:100%;background:#ff6666;border-radius:4px;"></div>
+        </div>
+        <span style="min-width:60px;text-align:right;color:#ff6666;font-weight:bold;">${fmt(cost)}</span>
+      </div>
+    `).join('');
+}
+
+document.addEventListener('DOMContentLoaded', loadCostData);
+</script>
+{% endblock %}

@@ -1,0 +1,529 @@
+{% extends "base.html" %}
+{% block title %}3D Drawer Map — OptiLab{% endblock %}
+{% block content %}
+<div style="position:relative;">
+
+  <!-- Controls overlay -->
+  <div id="controls3d" style="position:absolute;top:15px;left:15px;z-index:100;background:rgba(0,0,0,0.7);border:1px solid rgba(0,212,255,0.3);border-radius:12px;padding:16px;min-width:220px;">
+    <h6 style="color:#00d4ff;margin-bottom:12px;font-size:0.85rem;letter-spacing:2px;text-transform:uppercase;">CONTROLS</h6>
+    <div class="d-flex flex-column gap-2">
+      <button class="btn btn-sm btn-outline-info" onclick="toggleAutoRotate()" id="autoRotateBtn">Auto-Rotate: ON</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="resetCamera()">Reset View</button>
+      <button class="btn btn-sm btn-outline-warning" onclick="toggleExplode()" id="explodeBtn">Explode View</button>
+      <hr style="border-color:rgba(255,255,255,0.1);margin:4px 0;">
+      <label style="color:#aaa;font-size:0.75rem;">Filter Material:</label>
+      <select class="form-select form-select-sm bg-dark text-white border-secondary" id="materialFilter" onchange="applyFilter()">
+        <option value="">All Materials</option>
+        <option value="CR-39">CR-39</option>
+        <option value="Polycarbonate">Polycarbonate</option>
+        <option value="Trivex">Trivex</option>
+        <option value="Hi-Index 1.60">Hi-Index 1.60</option>
+        <option value="Hi-Index 1.67">Hi-Index 1.67</option>
+        <option value="Hi-Index 1.74">Hi-Index 1.74</option>
+      </select>
+      <label style="color:#aaa;font-size:0.75rem;">Filter Status:</label>
+      <select class="form-select form-select-sm bg-dark text-white border-secondary" id="statusFilter" onchange="applyFilter()">
+        <option value="">All Status</option>
+        <option value="empty">Empty Only</option>
+        <option value="low">Low Stock Only</option>
+        <option value="ok">Healthy Only</option>
+        <option value="full">Full Only</option>
+      </select>
+    </div>
+    <hr style="border-color:rgba(255,255,255,0.1);">
+    <div id="drawerCount" style="color:#888;font-size:0.75rem;text-align:center;">Loading...</div>
+  </div>
+
+  <!-- Info panel (right side) -->
+  <div id="infoPanel" style="position:absolute;top:15px;right:15px;z-index:100;background:rgba(0,0,0,0.85);border:1px solid rgba(0,212,255,0.3);border-radius:12px;padding:16px;min-width:280px;max-width:300px;display:none;">
+    <button onclick="closeInfoPanel()" style="position:absolute;top:8px;right:8px;background:none;border:none;color:#888;font-size:1.2rem;cursor:pointer;">x</button>
+    <h6 id="infoPanelTitle" style="color:#00d4ff;letter-spacing:2px;font-size:1.1rem;margin-bottom:12px;"></h6>
+    <div id="infoPanelContent"></div>
+  </div>
+
+  <!-- Legend -->
+  <div style="position:absolute;bottom:20px;left:15px;z-index:100;background:rgba(0,0,0,0.7);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 14px;">
+    <div style="font-size:0.7rem;color:#888;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">Legend</div>
+    <div style="display:flex;flex-direction:column;gap:4px;font-size:0.75rem;">
+      <span><span style="color:#00ffff;">&#9632;</span> Full Stock</span>
+      <span><span style="color:#00ff88;">&#9632;</span> Adequate</span>
+      <span><span style="color:#ffaa00;">&#9632;</span> Low Stock</span>
+      <span><span style="color:#ff3333;">&#9632;</span> Empty</span>
+      <span><span style="color:#333333;">&#9632;</span> Unassigned</span>
+    </div>
+  </div>
+
+  <!-- Three.js canvas -->
+  <canvas id="cabinet3d" style="width:100%;height:85vh;display:block;background:#050510;border-radius:12px;border:1px solid rgba(0,212,255,0.1);"></canvas>
+
+</div>
+
+<style>
+body { overflow-x: hidden; }
+#cabinet3d { cursor: grab; }
+#cabinet3d:active { cursor: grabbing; }
+.info-lens-card {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+.info-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 0.82rem;
+}
+.info-stat-label { color: #888; }
+.info-stat-value { color: #fff; font-weight: bold; }
+.stock-bar-container {
+  background: rgba(255,255,255,0.05);
+  border-radius: 4px;
+  height: 8px;
+  margin-top: 4px;
+}
+.stock-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s;
+}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+const drawerData = {{ drawer_data | tojson }};
+
+let scene, camera, renderer, controls;
+let drawerMeshes = {};
+let autoRotating = true;
+let exploded = false;
+let raycaster, mouse;
+let hoveredMesh = null;
+let selectedMeshRef = null;
+let lightAngle = 0;
+let animFrameId;
+let pointLights = [];
+
+const COLORS = {
+  full:    0x00ffff,
+  ok:      0x00ff88,
+  low:     0xffaa00,
+  empty:   0xff3333,
+  phantom: 0x1a1a2e
+};
+
+const EMISSIVE = {
+  full:    0x003333,
+  ok:      0x003311,
+  low:     0x332200,
+  empty:   0x220000,
+  phantom: 0x050508
+};
+
+function getStatus(drawer) {
+  if (!drawer) return 'phantom';
+  if (drawer.empty) return 'empty';
+  if (drawer.low_stock) return 'low';
+  if (drawer.total_units >= (drawer.reorder_point || 5) * 2) return 'full';
+  return 'ok';
+}
+
+function init3D() {
+  const canvas = document.getElementById('cabinet3d');
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050510);
+  scene.fog = new THREE.FogExp2(0x050510, 0.015);
+
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+
+  camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 1000);
+  camera.position.set(0, 8, 22);
+  camera.lookAt(0, 0, 0);
+
+  renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // Orbit controls
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.05;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.5;
+  controls.minDistance = 5;
+  controls.maxDistance = 80;
+
+  // Lights
+  const ambient = new THREE.AmbientLight(0x0a0a1a, 3);
+  scene.add(ambient);
+
+  const pl1 = new THREE.PointLight(0x0066ff, 2, 80);
+  pl1.position.set(-15, 15, 10);
+  scene.add(pl1);
+  pointLights.push(pl1);
+
+  const pl2 = new THREE.PointLight(0x00ffaa, 1.5, 60);
+  pl2.position.set(15, -5, 15);
+  scene.add(pl2);
+  pointLights.push(pl2);
+
+  const pl3 = new THREE.PointLight(0x9900ff, 1, 50);
+  pl3.position.set(0, -15, -10);
+  scene.add(pl3);
+  pointLights.push(pl3);
+
+  buildDrawers();
+
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('click', onMouseClick);
+  window.addEventListener('resize', onResize);
+
+  animate();
+  updateDrawerCount();
+}
+
+function buildDrawers() {
+  const rows = new Set();
+  const cols = new Set();
+
+  Object.keys(drawerData).forEach(function(loc) {
+    var m = loc.match(/^([A-Z]+)(\d+)$/);
+    if (m) {
+      rows.add(m[1]);
+      cols.add(parseInt(m[2]));
+    }
+  });
+
+  // Ensure a minimum grid even if the cabinet is empty
+  var rowArr = Array.from(rows).sort();
+  if (rowArr.length === 0) {
+    rowArr = ['A', 'B', 'C', 'D'];
+  }
+
+  var maxCol = cols.size > 0 ? Math.max.apply(null, Array.from(cols)) : 8;
+  maxCol = Math.max(maxCol, 8);
+
+  var allCols = [];
+  for (var i = 1; i <= maxCol; i++) allCols.push(i);
+
+  var boxW = 2.2, boxH = 1.6, boxD = 1.8;
+  var gapX = 2.6, gapY = 2.0;
+  var startX = -(allCols.length - 1) * gapX / 2;
+  var startY  =  (rowArr.length  - 1) * gapY / 2;
+
+  rowArr.forEach(function(row, ri) {
+    allCols.forEach(function(col, ci) {
+      var loc    = row + col;
+      var data   = drawerData[loc] || null;
+      var status = getStatus(data);
+      var color  = COLORS[status];
+      var emissive = EMISSIVE[status];
+
+      var geo = new THREE.BoxGeometry(boxW, boxH, boxD);
+      var mat = new THREE.MeshPhongMaterial({
+        color:            color,
+        emissive:         emissive,
+        emissiveIntensity: 0.5,
+        transparent:      true,
+        opacity:          status === 'phantom' ? 0.15 : 0.85,
+        shininess:        80
+      });
+
+      var mesh = new THREE.Mesh(geo, mat);
+      var x = startX + ci * gapX;
+      var y = startY - ri * gapY;
+      mesh.position.set(x, y, 0);
+      mesh.castShadow    = true;
+      mesh.receiveShadow = true;
+      mesh.userData = {
+        loc:   loc,
+        data:  data,
+        status: status,
+        origX: x,
+        origY: y,
+        origZ: 0
+      };
+      scene.add(mesh);
+      drawerMeshes[loc] = mesh;
+
+      // Wireframe edges
+      var edges   = new THREE.EdgesGeometry(geo);
+      var lineMat = new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.3 });
+      mesh.add(new THREE.LineSegments(edges, lineMat));
+
+      // Floating label sprite
+      addLabel(mesh, loc, color);
+
+      // Fill bar — visible face inside the drawer
+      if (data && !data.empty && data.total_units > 0) {
+        var fillPct  = Math.min(data.total_units / Math.max((data.reorder_point || 5) * 3, 1), 1);
+        var fillH    = boxH * fillPct * 0.8;
+        var fillGeo  = new THREE.BoxGeometry(boxW * 0.8, fillH, boxD * 0.25);
+        var fillMat  = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.35 });
+        var fillMesh = new THREE.Mesh(fillGeo, fillMat);
+        // Sit on the bottom of the drawer face
+        fillMesh.position.set(0, -boxH / 2 + fillH / 2 + 0.05, boxD / 2 + 0.01);
+        mesh.add(fillMesh);
+      }
+    });
+  });
+}
+
+function addLabel(parent, text, color) {
+  var c   = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  var ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 64);
+  var hex = '#' + color.toString(16).padStart(6, '0');
+  ctx.fillStyle = hex;
+  ctx.font = 'bold 30px monospace';
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 64, 32);
+
+  var tex        = new THREE.CanvasTexture(c);
+  var spriteMat  = new THREE.SpriteMaterial({ map: tex, transparent: true });
+  var sprite     = new THREE.Sprite(spriteMat);
+  sprite.scale.set(1.5, 0.75, 1);
+  sprite.position.set(0, 1.2, 0);
+  parent.add(sprite);
+}
+
+// ── Mouse events ────────────────────────────────────────────────────────────────
+
+function onMouseMove(e) {
+  var canvas = document.getElementById('cabinet3d');
+  var rect   = canvas.getBoundingClientRect();
+  mouse.x =  ((e.clientX - rect.left) / rect.width)  * 2 - 1;
+  mouse.y = -((e.clientY - rect.top)  / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(mouse, camera);
+  var meshArr    = Object.values(drawerMeshes);
+  var intersects = raycaster.intersectObjects(meshArr, false);
+
+  // Reset previously hovered mesh
+  if (hoveredMesh && hoveredMesh !== selectedMeshRef) {
+    hoveredMesh.material.emissiveIntensity = 0.5;
+    hoveredMesh.position.z = hoveredMesh.userData.origZ;
+  }
+
+  if (intersects.length > 0) {
+    var mesh = intersects[0].object;
+    if (mesh !== selectedMeshRef) {
+      mesh.material.emissiveIntensity = 2.5;
+      mesh.position.z = mesh.userData.origZ + 0.8;
+    }
+    hoveredMesh = mesh;
+    canvas.style.cursor = 'pointer';
+    showTooltip(e, mesh.userData);
+  } else {
+    hoveredMesh = null;
+    canvas.style.cursor = 'grab';
+    hideTooltip();
+  }
+}
+
+function onMouseClick() {
+  if (!hoveredMesh) return;
+  var data = hoveredMesh.userData;
+  // Deselect previous
+  if (selectedMeshRef && selectedMeshRef !== hoveredMesh) {
+    selectedMeshRef.material.emissiveIntensity = 0.5;
+    selectedMeshRef.position.z = selectedMeshRef.userData.origZ;
+  }
+  selectedMeshRef = hoveredMesh;
+  showInfoPanel(data.loc, data.data, data.status);
+}
+
+// ── Tooltip ─────────────────────────────────────────────────────────────────────
+
+function showTooltip(e, userData) {
+  var tip = document.getElementById('drawer3dTooltip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'drawer3dTooltip';
+    tip.style.cssText = [
+      'position:fixed',
+      'background:rgba(0,0,0,0.92)',
+      'border:1px solid rgba(0,212,255,0.4)',
+      'border-radius:8px',
+      'padding:8px 12px',
+      'font-size:0.8rem',
+      'color:#fff',
+      'pointer-events:none',
+      'z-index:9999',
+      'max-width:220px',
+      'line-height:1.5'
+    ].join(';');
+    document.body.appendChild(tip);
+  }
+
+  tip.style.left    = (e.clientX + 16) + 'px';
+  tip.style.top     = (e.clientY - 10) + 'px';
+  tip.style.display = 'block';
+
+  var d = userData.data;
+  if (d) {
+    var statusColor = userData.status === 'low'   ? '#ffaa00'
+                    : userData.status === 'empty' ? '#ff3333'
+                    : userData.status === 'full'  ? '#00ffff'
+                    :                               '#00ff88';
+    tip.innerHTML =
+      '<strong style="color:#00d4ff;">' + userData.loc + '</strong><br>' +
+      (d.materials && d.materials.length ? d.materials.join(', ') : 'Multiple') + '<br>' +
+      '<span style="color:' + statusColor + ';">' +
+        d.total_units + ' units &mdash; ' + userData.status.toUpperCase() +
+      '</span>';
+  } else {
+    tip.innerHTML =
+      '<strong style="color:#555;">' + userData.loc + '</strong><br>' +
+      '<em style="color:#444;">Unassigned</em>';
+  }
+}
+
+function hideTooltip() {
+  var tip = document.getElementById('drawer3dTooltip');
+  if (tip) tip.style.display = 'none';
+}
+
+// ── Info panel ──────────────────────────────────────────────────────────────────
+
+function showInfoPanel(loc, data, status) {
+  document.getElementById('infoPanelTitle').textContent = 'Drawer ' + loc;
+
+  if (!data) {
+    document.getElementById('infoPanelContent').innerHTML =
+      '<p style="color:#666;font-style:italic;">No lens assigned to this drawer.</p>';
+  } else {
+    var rp       = data.reorder_point || 5;
+    var pct      = Math.min((data.total_units / Math.max(rp * 3, 1)) * 100, 100).toFixed(0);
+    var barColor = status === 'full'  ? '#00ffff'
+                 : status === 'ok'   ? '#00ff88'
+                 : status === 'low'  ? '#ffaa00'
+                 :                     '#ff3333';
+    var mats = (data.materials || []).join(', ') || 'N/A';
+    document.getElementById('infoPanelContent').innerHTML =
+      '<div class="info-lens-card">' +
+        '<div class="info-stat"><span class="info-stat-label">Materials</span><span class="info-stat-value">' + mats + '</span></div>' +
+        '<div class="info-stat"><span class="info-stat-label">Total Units</span><span class="info-stat-value" style="color:' + barColor + ';">' + data.total_units + '</span></div>' +
+        '<div class="info-stat"><span class="info-stat-label">Reorder Point</span><span class="info-stat-value">' + rp + '</span></div>' +
+        '<div class="info-stat"><span class="info-stat-label">Status</span><span class="info-stat-value" style="color:' + barColor + ';">' + status.toUpperCase() + '</span></div>' +
+        '<div class="stock-bar-container mt-2"><div class="stock-bar-fill" style="width:' + pct + '%;background:' + barColor + ';"></div></div>' +
+        '<div style="font-size:0.7rem;color:#888;text-align:right;margin-top:2px;">' + pct + '% of ideal stock</div>' +
+      '</div>' +
+      (data.lens_ids && data.lens_ids.length
+        ? '<a href="/history/' + data.lens_ids[0] + '" class="btn btn-sm btn-outline-info w-100 mt-2">View History</a>'
+        : '');
+  }
+
+  document.getElementById('infoPanel').style.display = 'block';
+}
+
+function closeInfoPanel() {
+  document.getElementById('infoPanel').style.display = 'none';
+  if (selectedMeshRef) {
+    selectedMeshRef.material.emissiveIntensity = 0.5;
+    selectedMeshRef.position.z = selectedMeshRef.userData.origZ;
+    selectedMeshRef = null;
+  }
+}
+
+// ── Controls ────────────────────────────────────────────────────────────────────
+
+function toggleAutoRotate() {
+  autoRotating = !autoRotating;
+  controls.autoRotate = autoRotating;
+  document.getElementById('autoRotateBtn').textContent =
+    'Auto-Rotate: ' + (autoRotating ? 'ON' : 'OFF');
+}
+
+function resetCamera() {
+  camera.position.set(0, 8, 22);
+  camera.lookAt(0, 0, 0);
+  controls.reset();
+}
+
+function toggleExplode() {
+  exploded = !exploded;
+  document.getElementById('explodeBtn').textContent =
+    exploded ? 'Collapse View' : 'Explode View';
+
+  Object.values(drawerMeshes).forEach(function(mesh) {
+    var u = mesh.userData;
+    if (exploded) {
+      mesh.position.set(u.origX * 1.6, u.origY * 1.6, u.origZ + (Math.random() - 0.5) * 10);
+    } else {
+      mesh.position.set(u.origX, u.origY, u.origZ);
+    }
+  });
+}
+
+function applyFilter() {
+  var matFilter    = document.getElementById('materialFilter').value;
+  var statusFilter = document.getElementById('statusFilter').value;
+
+  Object.values(drawerMeshes).forEach(function(mesh) {
+    var d    = mesh.userData.data;
+    var show = true;
+
+    if (matFilter) {
+      if (!d) {
+        show = false;
+      } else {
+        show = show && (d.materials || []).some(function(m) { return m.indexOf(matFilter) !== -1; });
+      }
+    }
+    if (statusFilter) {
+      show = show && (mesh.userData.status === statusFilter);
+    }
+
+    mesh.material.opacity          = show ? (mesh.userData.status === 'phantom' ? 0.15 : 0.85) : 0.05;
+    mesh.material.emissiveIntensity = show ? 0.5 : 0.05;
+  });
+}
+
+function updateDrawerCount() {
+  var total    = Object.keys(drawerMeshes).length;
+  var withData = Object.values(drawerMeshes).filter(function(m) { return m.userData.data !== null; }).length;
+  document.getElementById('drawerCount').textContent =
+    withData + ' active / ' + total + ' total drawers';
+}
+
+// ── Animation loop ───────────────────────────────────────────────────────────────
+
+function animate() {
+  animFrameId = requestAnimationFrame(animate);
+  controls.update();
+
+  // Pulsing ambient point lights
+  lightAngle += 0.005;
+  pointLights.forEach(function(light, i) {
+    light.intensity = 1.5 + Math.sin(lightAngle + i * 1.5) * 0.5;
+  });
+
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  var canvas = document.getElementById('cabinet3d');
+  var w = canvas.clientWidth;
+  var h = canvas.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+
+window.addEventListener('DOMContentLoaded', init3D);
+</script>
+{% endblock %}

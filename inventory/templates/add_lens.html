@@ -83,7 +83,7 @@
           </div>
 
           <!-- Drawer Location & Quantity -->
-          <div class="row g-3 mb-4">
+          <div class="row g-3 mb-3">
             <div class="col-sm-6">
               <label for="drawer_location" class="form-label fw-semibold">Drawer Location</label>
               <input type="text" name="drawer_location" id="drawer_location" class="form-control text-uppercase"
@@ -99,6 +99,18 @@
                      value="{{ lens.quantity if lens else 0 }}"
                      required />
               <div class="form-text">Number of pairs currently in drawer</div>
+            </div>
+          </div>
+
+          <!-- Reorder Point -->
+          <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+              <label for="reorder_point" class="form-label fw-semibold">Reorder Point (units)</label>
+              <input type="number" name="reorder_point" id="reorder_point" class="form-control"
+                     min="0" max="999" step="1"
+                     value="{{ lens.reorder_point if lens else 5 }}"
+                     required />
+              <div class="form-text">Alert when stock falls to or below this level</div>
             </div>
           </div>
 

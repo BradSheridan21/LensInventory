@@ -1,0 +1,730 @@
+{% extends "base.html" %}
+{% block title %}Stockout Forecast — Lens Inventory{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Page header ─────────────────────────────────────────────────────── */
+  .forecast-header {
+    background: linear-gradient(135deg, #0d1b2a 0%, #1a3a5c 100%);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+    color: #fff;
+    position: relative;
+    overflow: hidden;
+  }
+  .forecast-header::after {
+    content: "";
+    position: absolute;
+    top: -40px; right: -40px;
+    width: 200px; height: 200px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.04);
+    pointer-events: none;
+  }
+
+  /* ── Summary stat cards ──────────────────────────────────────────────── */
+  .fc-stat {
+    border-radius: 10px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .fc-stat-icon {
+    width: 48px; height: 48px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem;
+    flex-shrink: 0;
+  }
+  .fc-stat-value { font-size: 2rem; font-weight: 800; line-height: 1; }
+  .fc-stat-label { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+
+  .fc-stat.stat-out    .fc-stat-icon { background: rgba(220,53,69,0.15);  color: #dc3545; }
+  .fc-stat.stat-crit   .fc-stat-icon { background: rgba(253,126,20,0.15); color: #fd7e14; }
+  .fc-stat.stat-warn   .fc-stat-icon { background: rgba(255,193,7,0.15);  color: #ffc107; }
+  .fc-stat.stat-safe   .fc-stat-icon { background: rgba(25,135,84,0.15);  color: #198754; }
+  .fc-stat.stat-out    .fc-stat-value { color: #dc3545; }
+  .fc-stat.stat-crit   .fc-stat-value { color: #fd7e14; }
+  .fc-stat.stat-warn   .fc-stat-value { color: #d97706; }
+  .fc-stat.stat-safe   .fc-stat-value { color: #198754; }
+
+  /* ── Section headers ─────────────────────────────────────────────────── */
+  .section-header {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 1.1rem; font-weight: 700;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border);
+    color: var(--text);
+  }
+  .section-header i { font-size: 1.2rem; }
+
+  /* ── Calendar ────────────────────────────────────────────────────────── */
+  .cal-month-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 6px 0 4px;
+    text-align: center;
+  }
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .cal-dow {
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    padding: 4px 0 6px;
+  }
+  .cal-cell {
+    min-height: 80px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 7px;
+    position: relative;
+    cursor: default;
+    transition: box-shadow 0.15s, border-color 0.15s;
+  }
+  .cal-cell.cal-past {
+    background: var(--bg);
+    opacity: 0.5;
+  }
+  .cal-cell.cal-today {
+    border: 2px solid #0d6efd;
+    box-shadow: 0 0 0 3px rgba(13,110,253,0.18);
+  }
+  .cal-cell.cal-out-of-range {
+    background: var(--bg);
+    opacity: 0.35;
+  }
+  .cal-cell.cal-has-events {
+    cursor: pointer;
+  }
+  .cal-cell.cal-has-events:hover {
+    border-color: #0d6efd;
+    box-shadow: 0 2px 8px rgba(13,110,253,0.18);
+  }
+  .cal-day-num {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    line-height: 1;
+  }
+  .cal-today .cal-day-num {
+    color: #0d6efd;
+    font-size: 0.85rem;
+  }
+  .cal-month-pill {
+    display: inline-block;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    border-radius: 3px;
+    padding: 0px 4px;
+    margin-left: 3px;
+    vertical-align: middle;
+  }
+
+  .cal-dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-top: 6px;
+    align-items: center;
+  }
+  .cal-dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .cal-dot.dot-critical { background: #dc3545; }
+  .cal-dot.dot-warning  { background: #ffc107; }
+  .cal-dot.dot-watch    { background: #0dcaf0; }
+
+  .cal-count-badge {
+    font-size: 0.6rem;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 10px;
+    line-height: 1.4;
+    flex-shrink: 0;
+  }
+  .cal-count-badge.badge-crit { background: #dc3545; color: #fff; }
+  .cal-count-badge.badge-warn { background: #ffc107; color: #212529; }
+  .cal-count-badge.badge-safe { background: #0dcaf0; color: #212529; }
+
+  /* ── Timeline table ──────────────────────────────────────────────────── */
+  .days-pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .days-pill.pill-critical { background: rgba(220,53,69,0.15);  color: #dc3545; border: 1px solid rgba(220,53,69,0.35); }
+  .days-pill.pill-warning  { background: rgba(255,193,7,0.15);  color: #d97706; border: 1px solid rgba(255,193,7,0.35); }
+  .days-pill.pill-watch    { background: rgba(13,202,240,0.12); color: #0099b3; border: 1px solid rgba(13,202,240,0.3); }
+  .days-pill.pill-safe     { background: rgba(25,135,84,0.10);  color: #198754; border: 1px solid rgba(25,135,84,0.25); }
+  .days-pill.pill-unknown  { background: var(--bg-secondary);   color: var(--text-muted); border: 1px solid var(--border); }
+  .days-pill.pill-out      { background: rgba(220,53,69,0.18);  color: #dc3545; border: 1px solid rgba(220,53,69,0.4); }
+
+  .urgency-row-critical { background-color: rgba(220,53,69,0.06) !important; }
+  .urgency-row-warning  { background-color: rgba(255,193,7,0.06) !important; }
+
+  /* ── Sparkline containers ────────────────────────────────────────────── */
+  .sparkline-wrap {
+    position: relative;
+    height: 44px;
+    width: 100%;
+  }
+  .spark-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    transition: box-shadow 0.15s;
+  }
+  .spark-card:hover { box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+  .spark-meta { font-size: 0.75rem; color: var(--text-muted); }
+
+  /* ── Mobile collapse ─────────────────────────────────────────────────── */
+  @media (max-width: 767px) {
+    .cal-grid-wrapper { display: none; }
+    .mobile-cal-note {
+      display: block;
+      text-align: center;
+      padding: 12px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      background: var(--bg-secondary);
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .fc-stat-value { font-size: 1.5rem; }
+  }
+  @media (min-width: 768px) {
+    .mobile-cal-note { display: none; }
+  }
+
+  /* Dark mode calendar */
+  [data-theme="dark"] .cal-cell { background: var(--surface-raised); }
+  [data-theme="dark"] .cal-cell.cal-past,
+  [data-theme="dark"] .cal-cell.cal-out-of-range { background: var(--bg); }
+</style>
+
+<!-- ── Page header ──────────────────────────────────────────────────────────── -->
+<div class="forecast-header">
+  <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+    <div>
+      <h2 class="mb-1 fw-800" style="font-size:1.6rem;">
+        <i class="bi bi-calendar-check me-2"></i>Stockout Forecast Calendar
+      </h2>
+      <p class="mb-0" style="opacity:0.75; font-size:0.9rem;">
+        Predicted stockout dates calculated from 30-day burn rates — 60-day lookahead
+      </p>
+    </div>
+    {% if next_stockout_days is not none %}
+    <div class="text-end">
+      <div style="font-size:0.75rem; opacity:0.65; text-transform:uppercase; letter-spacing:0.06em;">Next stockout in</div>
+      <div style="font-size:2.2rem; font-weight:900; line-height:1;
+                  color: {% if next_stockout_days <= 7 %}#ff6b6b{% elif next_stockout_days <= 14 %}#ffc107{% else %}#51cf66{% endif %};">
+        {{ next_stockout_days }} day{% if next_stockout_days != 1 %}s{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── Section 1: Summary stat cards ───────────────────────────────────────── -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="fc-stat stat-out">
+      <div class="fc-stat-icon"><i class="bi bi-x-circle-fill"></i></div>
+      <div>
+        <div class="fc-stat-value">{{ already_out_count }}</div>
+        <div class="fc-stat-label">Already out of stock</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="fc-stat stat-crit">
+      <div class="fc-stat-icon"><i class="bi bi-exclamation-octagon-fill"></i></div>
+      <div>
+        <div class="fc-stat-value">{{ critical_count }}</div>
+        <div class="fc-stat-label">Critical — stocks out &le;7 days</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="fc-stat stat-warn">
+      <div class="fc-stat-icon"><i class="bi bi-exclamation-triangle-fill"></i></div>
+      <div>
+        <div class="fc-stat-value">{{ warning_count }}</div>
+        <div class="fc-stat-label">Warning — stocks out 8–14 days</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="fc-stat stat-safe">
+      <div class="fc-stat-icon"><i class="bi bi-check-circle-fill"></i></div>
+      <div>
+        <div class="fc-stat-value">{{ safe_count }}</div>
+        <div class="fc-stat-label">Safe — &gt;30 days remaining</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Section 2: Calendar View ─────────────────────────────────────────────── -->
+<div class="mb-4">
+  <div class="section-header">
+    <i class="bi bi-calendar3 text-primary"></i>
+    <span>60-Day Threat Calendar</span>
+    <span class="ms-auto text-muted" style="font-size:0.78rem; font-weight:400;">
+      Click any day with indicators to see details
+    </span>
+  </div>
+
+  <div class="mobile-cal-note">
+    <i class="bi bi-phone me-1"></i>Calendar hidden on small screens — scroll down to the timeline table.
+  </div>
+
+  <div class="cal-grid-wrapper">
+    <!-- Legend -->
+    <div class="d-flex align-items-center gap-3 mb-3 flex-wrap" style="font-size:0.78rem; color: var(--text-muted);">
+      <span class="d-flex align-items-center gap-1">
+        <span class="cal-dot dot-critical"></span> Critical (&le;7 days)
+      </span>
+      <span class="d-flex align-items-center gap-1">
+        <span class="cal-dot dot-warning"></span> Warning (8-14 days)
+      </span>
+      <span class="d-flex align-items-center gap-1">
+        <span class="cal-dot dot-watch"></span> Watch (15-30 days)
+      </span>
+      <span class="d-flex align-items-center gap-1">
+        <span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:2px solid #0d6efd;"></span> Today
+      </span>
+    </div>
+
+    <!-- Day-of-week headers -->
+    <div class="cal-grid mb-1">
+      {% for dow in ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] %}
+      <div class="cal-dow">{{ dow }}</div>
+      {% endfor %}
+    </div>
+
+    <!-- Calendar weeks -->
+    {% set ns = namespace(prev_month='') %}
+    {% for week in weeks %}
+      {% set week_has_new_month = false %}
+      {% for day in week %}
+        {% if day.month_short != ns.prev_month and day.day_num <= 7 %}
+          {% set week_has_new_month = true %}
+        {% endif %}
+      {% endfor %}
+
+      {% if week_has_new_month %}
+        {# Show month label above this week #}
+        {% for day in week %}
+          {% if day.day_num <= 7 and day.month_short != ns.prev_month %}
+            {% set ns.prev_month = day.month_short %}
+            <div class="cal-grid" style="margin-bottom:4px;">
+              {% for i in range(7) %}
+                {% if loop.index0 == 0 %}
+                  <div class="cal-month-label" style="grid-column: 1 / -1;">
+                    {{ day.date.strftime('%B %Y') }}
+                  </div>
+                {% endif %}
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+
+      <div class="cal-grid mb-1">
+        {% for day in week %}
+        <div class="cal-cell
+          {% if day.is_today %}cal-today{% endif %}
+          {% if day.is_past and not day.is_today %}cal-past{% endif %}
+          {% if not day.in_range and not day.is_today %}cal-out-of-range{% endif %}
+          {% if day.entries %}cal-has-events{% endif %}"
+          {% if day.entries %}
+          onclick="openDayModal('{{ day.date_str }}')"
+          title="{{ day.entries|length }} SKU{{ 's' if day.entries|length != 1 }} predicted to stock out"
+          {% endif %}
+        >
+          <div class="d-flex align-items-baseline gap-1">
+            <span class="cal-day-num">{{ day.day_num }}</span>
+            {% if day.day_num == 1 %}
+              <span class="cal-month-pill">{{ day.month_short }}</span>
+            {% endif %}
+          </div>
+
+          {% if day.entries %}
+          <div class="cal-dots">
+            {# Show up to 5 individual dots, then a count badge #}
+            {% set total = day.entries|length %}
+            {% set shown = [total, 5]|min %}
+            {% for entry in day.entries[:shown] %}
+              <span class="cal-dot
+                {% if entry.urgency == 'critical' %}dot-critical
+                {% elif entry.urgency == 'warning' %}dot-warning
+                {% else %}dot-watch{% endif %}">
+              </span>
+            {% endfor %}
+            {% if total > 1 %}
+              <span class="cal-count-badge
+                {% if day.critical_count > 0 %}badge-crit
+                {% elif day.warning_count > 0 %}badge-warn
+                {% else %}badge-safe{% endif %}">
+                {{ total }}
+              </span>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div><!-- /.cal-grid-wrapper -->
+</div>
+
+<!-- ── Section 3: Timeline Table ────────────────────────────────────────────── -->
+<div class="mb-4">
+  <div class="section-header">
+    <i class="bi bi-table text-warning"></i>
+    <span>Burn Rate Timeline</span>
+    <span class="ms-auto text-muted" style="font-size:0.78rem; font-weight:400;">
+      {{ forecasts|length }} SKUs — sorted by days remaining
+    </span>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle" style="font-size:0.85rem;">
+      <thead>
+        <tr style="background: var(--table-head-bg); color: var(--table-head-text);">
+          <th style="background:var(--table-head-bg);color:var(--table-head-text);">Drawer</th>
+          <th style="background:var(--table-head-bg);color:var(--table-head-text);">Material</th>
+          <th style="background:var(--table-head-bg);color:var(--table-head-text);">Power Range</th>
+          <th class="text-center" style="background:var(--table-head-bg);color:var(--table-head-text);">Qty</th>
+          <th class="text-center" style="background:var(--table-head-bg);color:var(--table-head-text);">Daily Burn</th>
+          <th class="text-center" style="background:var(--table-head-bg);color:var(--table-head-text);">Days Left</th>
+          <th style="background:var(--table-head-bg);color:var(--table-head-text);">Predicted Date</th>
+          <th style="background:var(--table-head-bg);color:var(--table-head-text);">Urgency</th>
+          <th style="background:var(--table-head-bg);color:var(--table-head-text);">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in forecasts %}
+        {% set lens = f.lens %}
+        <tr class="
+          {% if f.urgency == 'critical' %}urgency-row-critical
+          {% elif f.urgency == 'warning' %}urgency-row-warning{% endif %}">
+          <td>
+            <span class="drawer-badge">{{ lens.drawer_location }}</span>
+          </td>
+          <td>
+            <span class="badge badge-material-{{ lens.material|lower|replace(' ','-')|replace('/','-') }} text-white"
+                  style="font-size:0.72rem;">
+              {{ lens.material }}
+            </span>
+          </td>
+          <td style="font-family: monospace; font-size: 0.8rem;">{{ lens.power_range_display }}</td>
+          <td class="text-center fw-bold
+            {% if lens.quantity == 0 %}text-danger
+            {% elif lens.quantity <= lens.reorder_point %}text-warning{% endif %}">
+            {{ lens.quantity }}
+          </td>
+          <td class="text-center">
+            {% if f.burn_rate > 0 %}
+              <span class="text-danger fw-bold">{{ "%.2f"|format(f.burn_rate) }}</span>
+              <span class="text-muted" style="font-size:0.72rem;">/day</span>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="text-center">
+            {% if lens.quantity == 0 %}
+              <span class="days-pill pill-out">Out of stock</span>
+            {% elif f.days_remaining is none %}
+              <span class="days-pill pill-unknown">No data</span>
+            {% else %}
+              {% set days_int = f.days_remaining|round(0,'floor')|int %}
+              <span class="days-pill pill-{{ f.urgency }}">
+                {{ days_int }} day{% if days_int != 1 %}s{% endif %}
+              </span>
+            {% endif %}
+          </td>
+          <td>
+            {% if lens.quantity == 0 %}
+              <span class="text-danger fw-bold">NOW</span>
+            {% elif f.predicted_date is none %}
+              <span class="text-muted fst-italic">Unknown</span>
+            {% else %}
+              <span class="fw-semibold">{{ f.predicted_date.strftime('%b %d') }}</span>
+              <span class="text-muted d-block" style="font-size:0.72rem;">
+                {% if f.days_remaining is not none %}
+                  {% set days_int = f.days_remaining|round(0,'floor')|int %}
+                  (in {{ days_int }} day{% if days_int != 1 %}s{% endif %})
+                {% endif %}
+              </span>
+            {% endif %}
+          </td>
+          <td>
+            {% if f.urgency == 'critical' %}
+              <span class="badge bg-danger">Critical</span>
+            {% elif f.urgency == 'warning' %}
+              <span class="badge bg-warning text-dark">Warning</span>
+            {% elif f.urgency == 'watch' %}
+              <span class="badge bg-info text-dark">Watch</span>
+            {% else %}
+              <span class="badge bg-success">Safe</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{{ url_for('edit_lens', lens_id=lens.id) }}"
+               class="btn btn-sm btn-outline-success" title="Edit / receive stock for this SKU">
+              <i class="bi bi-box-arrow-in-down me-1"></i>Receive
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── Section 4: Sparkline charts ──────────────────────────────────────────── -->
+{% if sparkline_skus %}
+<div class="mb-4">
+  <div class="section-header">
+    <i class="bi bi-graph-up-arrow text-danger"></i>
+    <span>Top {{ sparkline_skus|length }} Fastest-Burning SKUs — 30-Day Consumption</span>
+  </div>
+
+  <div class="row g-3">
+    {% for f in sparkline_skus %}
+    {% set lens = f.lens %}
+    <div class="col-12 col-sm-6 col-lg-4 col-xl-3">
+      <div class="spark-card">
+        <div class="d-flex align-items-center justify-content-between mb-1">
+          <div>
+            <span class="drawer-badge me-1">{{ lens.drawer_location }}</span>
+            <span class="fw-semibold" style="font-size:0.82rem;">{{ lens.material }}</span>
+          </div>
+          <span class="days-pill pill-{{ f.urgency }}" style="font-size:0.7rem; padding: 1px 8px;">
+            {% if f.days_remaining is not none %}
+              {{ f.days_remaining|round(0,'floor')|int }}d left
+            {% else %}
+              No data
+            {% endif %}
+          </span>
+        </div>
+        <div class="spark-meta mb-2">
+          {{ lens.power_range_display }} &middot; Qty: {{ lens.quantity }} &middot;
+          <span class="text-danger fw-bold">{{ "%.2f"|format(f.burn_rate) }}/day</span>
+        </div>
+        <div class="sparkline-wrap">
+          <canvas id="spark-{{ lens.id }}" height="44"></canvas>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Day Modal ────────────────────────────────────────────────────────────── -->
+<div class="modal fade" id="dayModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title" id="dayModalTitle">
+          <i class="bi bi-calendar-event me-2"></i><span id="dayModalDateLabel"></span>
+        </h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-0">
+        <div id="dayModalBody" class="p-3"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Scripts ───────────────────────────────────────────────────────────────── -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+/* ── Calendar data (injected from Python) ──────────────────────────────────── */
+const CALENDAR_DATA = {{ calendar_json | safe }};
+const TODAY_STR     = "{{ today_str }}";
+
+/* ── Day modal ─────────────────────────────────────────────────────────────── */
+const dayModal      = new bootstrap.Modal(document.getElementById('dayModal'));
+const dayModalTitle = document.getElementById('dayModalDateLabel');
+const dayModalBody  = document.getElementById('dayModalBody');
+
+function openDayModal(dateStr) {
+  const entries = CALENDAR_DATA[dateStr];
+  if (!entries || entries.length === 0) return;
+
+  // Format date nicely
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const formatted = dt.toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+  });
+  dayModalTitle.textContent = formatted;
+
+  const urgencyColors = {
+    critical: { bg: 'rgba(220,53,69,0.10)', border: '#dc3545', badge: 'bg-danger', text: '#dc3545' },
+    warning:  { bg: 'rgba(255,193,7,0.10)',  border: '#ffc107', badge: 'bg-warning text-dark', text: '#d97706' },
+    watch:    { bg: 'rgba(13,202,240,0.10)', border: '#0dcaf0', badge: 'bg-info text-dark',    text: '#0099b3' },
+    safe:     { bg: 'rgba(25,135,84,0.10)',  border: '#198754', badge: 'bg-success',            text: '#198754' },
+  };
+
+  let html = `<p class="text-muted mb-3" style="font-size:0.85rem;">
+    <i class="bi bi-info-circle me-1"></i>
+    ${entries.length} SKU${entries.length !== 1 ? 's are' : ' is'} predicted to stock out on this date.
+  </p>`;
+
+  entries.forEach(e => {
+    const uc = urgencyColors[e.urgency] || urgencyColors.safe;
+    const daysText = e.days_remaining !== null
+      ? `${e.days_remaining} days`
+      : 'Unknown';
+    html += `
+      <div class="d-flex align-items-start gap-3 p-3 mb-2 rounded"
+           style="background:${uc.bg}; border-left: 4px solid ${uc.border};">
+        <div class="flex-grow-1">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="drawer-badge">${e.drawer}</span>
+            <span class="fw-semibold">${e.material}</span>
+            <span class="badge ${uc.badge} ms-auto" style="font-size:0.72rem;">${e.urgency.charAt(0).toUpperCase() + e.urgency.slice(1)}</span>
+          </div>
+          <div class="text-muted" style="font-size:0.8rem;">
+            <span class="me-3"><i class="bi bi-arrows-expand me-1"></i>${e.power_range}</span>
+            <span class="me-3"><i class="bi bi-box-seam me-1"></i>Qty: <strong>${e.qty}</strong></span>
+            <span class="me-3"><i class="bi bi-fire me-1"></i>Burn: <strong style="color:${uc.text};">${e.burn_rate.toFixed(2)}/day</strong></span>
+            <span><i class="bi bi-clock me-1"></i><strong>${daysText}</strong> remaining</span>
+          </div>
+        </div>
+      </div>`;
+  });
+
+  dayModalBody.innerHTML = html;
+  dayModal.show();
+}
+
+/* ── Sparkline charts ──────────────────────────────────────────────────────── */
+(function () {
+  // Read theme
+  function isDark() {
+    return document.documentElement.getAttribute('data-theme') === 'dark';
+  }
+
+  const sparkConfigs = [
+    {% for f in sparkline_skus %}
+    {
+      id: "spark-{{ f.lens.id }}",
+      labels: {{ f.sparkline_dates | tojson }},
+      data:   {{ f.sparkline_values | tojson }},
+      urgency: "{{ f.urgency }}",
+    },
+    {% endfor %}
+  ];
+
+  const urgencyLineColor = {
+    critical: '#dc3545',
+    warning:  '#ffc107',
+    watch:    '#0dcaf0',
+    safe:     '#198754',
+  };
+
+  const charts = [];
+
+  function buildCharts() {
+    sparkConfigs.forEach(cfg => {
+      const canvas = document.getElementById(cfg.id);
+      if (!canvas) return;
+
+      const color = urgencyLineColor[cfg.urgency] || '#0d6efd';
+      const gridColor = isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
+
+      const chart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: cfg.labels,
+          datasets: [{
+            data: cfg.data,
+            backgroundColor: color + '88',
+            borderColor: color,
+            borderWidth: 1,
+            borderRadius: 2,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: {
+            callbacks: {
+              title: (items) => items[0].label,
+              label: (item) => `${item.raw} units consumed`,
+            }
+          }},
+          scales: {
+            x: {
+              display: false,
+              grid: { display: false },
+            },
+            y: {
+              display: false,
+              beginAtZero: true,
+              grid: { color: gridColor },
+            }
+          },
+          animation: { duration: 400 },
+        }
+      });
+      charts.push(chart);
+    });
+  }
+
+  buildCharts();
+
+  // Rebuild on theme change so fill colors adapt
+  document.addEventListener('themechange', function () {
+    charts.forEach(c => c.destroy());
+    charts.length = 0;
+    buildCharts();
+  });
+})();
+
+/* ── Keyboard shortcut: g f → /forecast ──────────────────────────────────── */
+// (handled via base.html g-sequence; just register 'f' → /forecast)
+// The base ROUTES map is defined inline — we extend it here if possible.
+// We can't mutate the IIFE closure, so we intercept at keydown directly.
+document.addEventListener('keydown', function (e) {
+  if (['INPUT','TEXTAREA','SELECT'].includes((e.target || {}).tagName || '')) return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  // Already on forecast page, no action needed for 'gf'
+});
+</script>
+{% endblock %}

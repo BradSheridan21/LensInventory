@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Notifications — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+  <div>
+    <h2 class="mb-0"><i class="bi bi-bell-fill me-2 text-primary"></i>Notifications</h2>
+    <div class="text-muted mt-1" style="font-size:0.85rem;">
+      {% if unread_count > 0 %}
+        <span class="badge bg-danger me-1">{{ unread_count }}</span> unread
+      {% else %}
+        All caught up
+      {% endif %}
+      &mdash; {{ total }} total
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="pageMarkAllRead">
+      <i class="bi bi-check2-all me-1"></i>Mark All Read
+    </button>
+    <form action="{{ url_for('notifications_clear_old') }}" method="post" class="d-inline"
+          onsubmit="return confirm('Delete all read notifications older than 7 days?');">
+      <button type="submit" class="btn btn-outline-danger btn-sm">
+        <i class="bi bi-trash me-1"></i>Clear Old
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Filter tabs -->
+<div class="card mb-4">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <span class="text-muted small me-1">Filter:</span>
+      <a href="{{ url_for('notifications_page') }}"
+         class="btn btn-sm {% if not type_filter and not read_filter %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        All
+      </a>
+      <a href="{{ url_for('notifications_page', read='unread') }}"
+         class="btn btn-sm {% if read_filter == 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-circle-fill me-1" style="font-size:0.5rem;vertical-align:middle;"></i>Unread
+      </a>
+      <div class="vr mx-1"></div>
+      <a href="{{ url_for('notifications_page', type='low_stock') }}"
+         class="btn btn-sm {% if type_filter == 'low_stock' %}btn-warning{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>Low Stock
+      </a>
+      <a href="{{ url_for('notifications_page', type='out_of_stock') }}"
+         class="btn btn-sm {% if type_filter == 'out_of_stock' %}btn-danger{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-x-octagon-fill me-1"></i>Out of Stock
+      </a>
+      <a href="{{ url_for('notifications_page', type='job_complete') }}"
+         class="btn btn-sm {% if type_filter == 'job_complete' %}btn-success{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-check-circle-fill me-1"></i>Jobs
+      </a>
+      <a href="{{ url_for('notifications_page', type='stock_received') }}"
+         class="btn btn-sm {% if type_filter == 'stock_received' %}btn-success{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-box-seam-fill me-1"></i>Stock Received
+      </a>
+      <a href="{{ url_for('notifications_page', type='waste_logged') }}"
+         class="btn btn-sm {% if type_filter == 'waste_logged' %}btn-danger{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-slash-circle-fill me-1"></i>Waste
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if grouped %}
+  {% for group in grouped %}
+    <!-- Date separator -->
+    <div class="d-flex align-items-center gap-3 mb-3 mt-4">
+      <div class="fw-bold" style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); white-space:nowrap;">
+        {{ group.label }}
+      </div>
+      <hr class="flex-grow-1 my-0" style="border-color:var(--border);">
+    </div>
+
+    <div class="d-flex flex-column gap-2 mb-2">
+      {% for n in group['items'] %}
+        <div class="card {% if not n.is_read %}border-start border-4 border-{{ n.type_color }}{% endif %}"
+             style="{% if not n.is_read %}border-left-width:4px !important;{% endif %}">
+          <div class="card-body py-2 px-3">
+            <div class="d-flex align-items-start gap-3">
+
+              <!-- Icon -->
+              <div class="text-{{ n.type_color }} mt-1" style="flex-shrink:0; font-size:1.3rem;">
+                <i class="bi {{ n.type_icon }}"></i>
+              </div>
+
+              <!-- Content -->
+              <div class="flex-grow-1">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <span class="fw-semibold">{{ n.title }}</span>
+                  {% if not n.is_read %}
+                    <span class="badge bg-{{ n.type_color }}" style="font-size:0.65rem;">NEW</span>
+                  {% endif %}
+                  <span class="badge rounded-pill"
+                        style="background:var(--bg-secondary);color:var(--text-muted);font-size:0.65rem;">
+                    {{ n.notification_type.replace('_', ' ').title() }}
+                  </span>
+                </div>
+                <div class="text-muted small mt-1">{{ n.message }}</div>
+                <div class="mt-1" style="font-size:0.75rem; color:var(--text-muted);">
+                  <i class="bi bi-clock me-1"></i>{{ n.time_ago }}
+                  &mdash; {{ n.created_at.strftime('%b %d, %Y at %H:%M') }}
+                </div>
+              </div>
+
+              <!-- Actions -->
+              <div class="d-flex gap-2 align-items-center ms-auto" style="flex-shrink:0;">
+                {% if n.lens_id %}
+                  <a href="{{ url_for('lens_history', lens_id=n.lens_id) }}"
+                     class="btn btn-sm btn-outline-secondary" title="View lens history">
+                    <i class="bi bi-clock-history"></i>
+                  </a>
+                {% endif %}
+                {% if not n.is_read %}
+                  <button class="btn btn-sm btn-outline-primary mark-one-read"
+                          data-id="{{ n.id }}" title="Mark as read">
+                    <i class="bi bi-check2"></i>
+                  </button>
+                {% endif %}
+              </div>
+
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+
+  <!-- Pagination -->
+  {% if total_pages > 1 %}
+    <nav class="mt-4" aria-label="Notifications pagination">
+      <ul class="pagination justify-content-center">
+        <li class="page-item {% if page == 1 %}disabled{% endif %}">
+          <a class="page-link"
+             href="{{ url_for('notifications_page', page=page-1, type=type_filter, read=read_filter) }}">
+            &laquo; Previous
+          </a>
+        </li>
+        {% for p in range(1, total_pages + 1) %}
+          <li class="page-item {% if p == page %}active{% endif %}">
+            <a class="page-link"
+               href="{{ url_for('notifications_page', page=p, type=type_filter, read=read_filter) }}">
+              {{ p }}
+            </a>
+          </li>
+        {% endfor %}
+        <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+          <a class="page-link"
+             href="{{ url_for('notifications_page', page=page+1, type=type_filter, read=read_filter) }}">
+            Next &raquo;
+          </a>
+        </li>
+      </ul>
+    </nav>
+  {% endif %}
+
+{% else %}
+  <div class="card">
+    <div class="card-body text-center py-5">
+      <i class="bi bi-bell-slash text-muted" style="font-size:3rem;"></i>
+      <div class="mt-3 text-muted">No notifications found.</div>
+      {% if type_filter or read_filter %}
+        <a href="{{ url_for('notifications_page') }}" class="btn btn-outline-secondary btn-sm mt-3">
+          Clear filters
+        </a>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Mark all read button on the full page
+  var pageMarkAll = document.getElementById('pageMarkAllRead');
+  if (pageMarkAll) {
+    pageMarkAll.addEventListener('click', function () {
+      fetch('/api/notifications/mark-read', { method: 'POST' })
+        .then(function () { window.location.reload(); })
+        .catch(function () {});
+    });
+  }
+
+  // Mark individual notifications as read inline
+  document.querySelectorAll('.mark-one-read').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = this.dataset.id;
+      var card = this.closest('.card');
+      fetch('/api/notifications/' + id + '/read', { method: 'POST' })
+        .then(function (r) { return r.json(); })
+        .then(function () {
+          // Remove the NEW badge and read button, remove left border highlight
+          card.classList.remove('border-start', 'border-4');
+          ['border-warning','border-danger','border-success','border-primary',
+           'border-info','border-secondary'].forEach(function (cls) {
+            card.classList.remove(cls);
+          });
+          card.style.borderLeft = '';
+          var newBadge = card.querySelector('.badge.bg-warning, .badge.bg-danger, .badge.bg-success, .badge.bg-primary, .badge.bg-info');
+          // Only remove the "NEW" badge specifically
+          card.querySelectorAll('.badge').forEach(function (b) {
+            if (b.textContent.trim() === 'NEW') b.remove();
+          });
+          btn.remove();
+        })
+        .catch(function () {});
+    });
+  });
+})();
+</script>
+{% endblock %}

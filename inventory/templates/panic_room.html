@@ -1,0 +1,476 @@
+{% extends "base.html" %}
+{% block title %}PANIC ROOM &mdash; EMERGENCY MODE{% endblock %}
+
+{% block content %}
+<style>
+  body { overflow: hidden; }
+  #panic-overlay {
+    position: fixed; inset: 0; z-index: 9999;
+    background: #0a0000;
+    display: flex; flex-direction: column;
+  }
+
+  /* Strobing red border */
+  #panic-overlay::before {
+    content: '';
+    position: absolute; inset: 0;
+    border: 4px solid #ff0000;
+    pointer-events: none;
+    z-index: 10000;
+    animation: border-alarm 0.8s ease-in-out infinite;
+  }
+
+  @keyframes border-alarm {
+    0%, 100% { border-color: #ff0000; box-shadow: inset 0 0 60px rgba(255,0,0,0.15), 0 0 30px rgba(255,0,0,0.3); }
+    50% { border-color: #ff6b6b; box-shadow: inset 0 0 120px rgba(255,0,0,0.3), 0 0 60px rgba(255,0,0,0.6); }
+  }
+
+  @keyframes alarm-flash { 0%,49%{opacity:0.05;} 50%,100%{opacity:0.15;} }
+  @keyframes text-pulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+  @keyframes slide-in { from{transform:translateX(-20px);opacity:0;} to{transform:translateX(0);opacity:1;} }
+  @keyframes count-down { from{color:#ff4757;} to{color:#ff0000;} }
+
+  .alarm-bg {
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      45deg, transparent, transparent 10px,
+      rgba(255,0,0,0.02) 10px, rgba(255,0,0,0.02) 20px
+    );
+    animation: alarm-flash 1s infinite;
+    pointer-events: none;
+  }
+
+  .panic-header {
+    padding: 16px 32px;
+    background: linear-gradient(90deg, rgba(255,0,0,0.2), rgba(180,0,0,0.1));
+    border-bottom: 2px solid rgba(255,0,0,0.4);
+    display: flex; align-items: center; justify-content: space-between;
+    position: relative; z-index: 2;
+  }
+
+  .panic-title {
+    font-size: 2rem; font-weight: 900; letter-spacing: 4px;
+    color: #ff4757; text-transform: uppercase;
+    text-shadow: 0 0 30px rgba(255,71,87,0.8), 0 0 60px rgba(255,71,87,0.4);
+    animation: text-pulse 1.2s ease-in-out infinite;
+  }
+
+  .defcon-badge {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(255,0,0,0.15); border: 2px solid #ff0000;
+    border-radius: 8px; padding: 8px 20px;
+  }
+  .defcon-level {
+    font-size: 3rem; font-weight: 900; color: #ff0000;
+    text-shadow: 0 0 20px #ff0000;
+    font-family: monospace;
+  }
+
+  .panic-body {
+    flex: 1; overflow-y: auto; padding: 24px 32px;
+    position: relative; z-index: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr 350px;
+    gap: 20px;
+  }
+
+  .panic-card {
+    background: rgba(255,0,0,0.05);
+    border: 1px solid rgba(255,71,87,0.3);
+    border-radius: 12px; padding: 16px;
+  }
+  .panic-card-title {
+    font-size: 0.7rem; letter-spacing: 3px; text-transform: uppercase;
+    color: #ff4757; margin-bottom: 12px; font-weight: 700;
+    border-bottom: 1px solid rgba(255,71,87,0.2); padding-bottom: 8px;
+  }
+
+  .critical-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; margin-bottom: 8px;
+    background: rgba(255,0,0,0.08); border-radius: 8px;
+    border-left: 3px solid #ff4757;
+    animation: slide-in 0.3s ease;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .critical-item:hover { background: rgba(255,0,0,0.15); }
+  .critical-item.out-of-stock { border-left-color: #ff0000; background: rgba(255,0,0,0.15); }
+
+  .stockout-timer {
+    font-family: monospace; font-size: 1.5rem; font-weight: 900;
+    color: #ff0000; text-shadow: 0 0 10px rgba(255,0,0,0.5);
+  }
+  .stockout-timer.urgent { animation: count-down 0.5s ease-in-out infinite alternate; }
+
+  .checklist-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px; margin-bottom: 6px;
+    background: rgba(0,0,0,0.3); border-radius: 8px;
+    cursor: pointer; transition: all 0.2s;
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+  .checklist-item:hover { background: rgba(255,71,87,0.1); }
+  .checklist-item.completed {
+    background: rgba(0,255,157,0.05);
+    border-color: rgba(0,255,157,0.2);
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+  .checklist-checkbox {
+    width: 20px; height: 20px; border: 2px solid #ff4757;
+    border-radius: 4px; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.2s;
+  }
+  .checklist-item.completed .checklist-checkbox {
+    background: #00ff9d; border-color: #00ff9d; color: #000;
+  }
+
+  .action-btn {
+    width: 100%; padding: 12px; margin-bottom: 8px;
+    border-radius: 8px; font-weight: 700; font-size: 0.85rem;
+    letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+    transition: all 0.2s; border: 2px solid;
+  }
+  .action-btn.primary {
+    background: rgba(255,71,87,0.2); border-color: #ff4757; color: #ff4757;
+  }
+  .action-btn.primary:hover { background: #ff4757; color: #000; }
+  .action-btn.secondary {
+    background: rgba(251,191,36,0.1); border-color: #fbbf24; color: #fbbf24;
+  }
+  .action-btn.secondary:hover { background: #fbbf24; color: #000; }
+  .action-btn.safe {
+    background: rgba(0,255,157,0.1); border-color: #00ff9d; color: #00ff9d;
+  }
+  .action-btn.safe:hover { background: #00ff9d; color: #000; }
+
+  .panic-footer {
+    padding: 12px 32px;
+    background: rgba(0,0,0,0.6);
+    border-top: 1px solid rgba(255,71,87,0.2);
+    display: flex; align-items: center; justify-content: space-between;
+    position: relative; z-index: 2;
+  }
+
+  .audio-toggle {
+    background: rgba(255,71,87,0.1); border: 1px solid rgba(255,71,87,0.3);
+    color: #ff4757; padding: 6px 16px; border-radius: 20px;
+    cursor: pointer; font-size: 0.8rem; transition: all 0.2s;
+  }
+  .audio-toggle:hover { background: rgba(255,71,87,0.2); }
+
+  .stand-down-btn {
+    background: rgba(0,255,157,0.1); border: 2px solid #00ff9d;
+    color: #00ff9d; padding: 10px 28px; border-radius: 8px;
+    font-weight: 700; letter-spacing: 2px; font-size: 0.85rem;
+    text-transform: uppercase; cursor: pointer; transition: all 0.2s;
+    text-decoration: none; display: inline-block;
+  }
+  .stand-down-btn:hover { background: #00ff9d; color: #000; }
+
+  #panic-status-line {
+    font-family: monospace; font-size: 0.78rem; color: #ff6b6b;
+    letter-spacing: 1px;
+  }
+</style>
+
+<div id="panic-overlay">
+  <div class="alarm-bg"></div>
+
+  <!-- Header -->
+  <div class="panic-header">
+    <div class="d-flex align-items-center gap-4">
+      <div>
+        <div class="panic-title">&#x1F6A8; PANIC ROOM</div>
+        <div style="color:#ff6b6b;font-size:0.75rem;letter-spacing:2px;">EMERGENCY INVENTORY PROTOCOL ACTIVATED</div>
+      </div>
+      <div style="color:#94a3b8;font-size:0.7rem;font-family:monospace;">
+        <div>ACTIVATED: <span id="activationTime">--:--:--</span></div>
+        <div>DURATION: <span id="duration">00:00</span></div>
+      </div>
+    </div>
+    <div class="defcon-badge">
+      <div>
+        <div style="color:#ff6b6b;font-size:0.6rem;letter-spacing:2px;">DEFCON</div>
+        <div class="defcon-level" id="defconLevel">1</div>
+      </div>
+      <div style="color:#ff4757;font-size:0.7rem;text-align:right;">
+        <div id="criticalCount">0</div>
+        <div style="font-size:0.6rem;opacity:0.7;">CRITICAL</div>
+        <div id="outCount" style="color:#ff0000;font-weight:900;">0</div>
+        <div style="font-size:0.6rem;opacity:0.7;color:#ff0000;">OUT OF STOCK</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Body -->
+  <div class="panic-body">
+    <!-- Left: Critical Stock List -->
+    <div class="panic-card">
+      <div class="panic-card-title">&#x26A0; CRITICAL STOCK LEVELS</div>
+      <div id="criticalList">
+        <div style="text-align:center;padding:20px;color:#555;">Loading critical items...</div>
+      </div>
+    </div>
+
+    <!-- Middle: Stockout Countdown Timers -->
+    <div class="panic-card">
+      <div class="panic-card-title">&#x23F1; STOCKOUT COUNTDOWNS</div>
+      <div id="countdownList">
+        <div style="text-align:center;padding:20px;color:#555;">Calculating...</div>
+      </div>
+    </div>
+
+    <!-- Right: Actions & Checklist -->
+    <div>
+      <!-- Emergency Actions -->
+      <div class="panic-card" style="margin-bottom:16px;">
+        <div class="panic-card-title">&#x26A1; EMERGENCY ACTIONS</div>
+        <button class="action-btn primary" onclick="launchEmergencyPOs()">
+          &#x1F6D2; AUTO-CREATE EMERGENCY POs
+        </button>
+        <button class="action-btn secondary" onclick="window.open('/purchase-orders/suggested','_blank')">
+          &#x1F4CB; VIEW SUGGESTED ORDERS
+        </button>
+        <button class="action-btn secondary" onclick="window.open('/what-if','_blank')">
+          &#x1F9EE; RUN WHAT-IF SCENARIO
+        </button>
+        <button class="action-btn safe" onclick="window.open('/oracle','_blank')">
+          &#x1F52E; CONSULT THE ORACLE
+        </button>
+        <button class="action-btn safe" onclick="window.open('/autopilot','_blank')">
+          &#x1F916; ENGAGE AUTOPILOT
+        </button>
+        <div id="actionStatus" style="font-size:0.75rem;color:#94a3b8;min-height:20px;margin-top:8px;font-family:monospace;"></div>
+      </div>
+
+      <!-- Emergency Checklist -->
+      <div class="panic-card">
+        <div class="panic-card-title">&#x2705; EMERGENCY CHECKLIST</div>
+        <div id="checklist">
+          <!-- Populated by JS -->
+        </div>
+        <div style="margin-top:8px;font-size:0.7rem;color:#555;" id="checklistProgress">0/0 complete</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="panic-footer">
+    <div id="panic-status-line">&#x25CF; MONITORING ACTIVE &mdash; ALL SYSTEMS ALERT</div>
+    <div class="d-flex align-items-center gap-3">
+      <button class="audio-toggle" onclick="toggleAlarm()" id="alarmBtn">&#x1F50A; ALARM ON</button>
+      <a href="/" class="stand-down-btn">&#x2713; STAND DOWN</a>
+    </div>
+  </div>
+</div>
+
+<!-- Alarm audio using Web Audio API -->
+<script>
+  let alarmActive = true;
+  let alarmCtx = null;
+  let alarmInterval = null;
+  let startTime = Date.now();
+  let checklistItems = [];
+
+  // Duration counter
+  setInterval(() => {
+    const elapsed = Math.floor((Date.now() - startTime) / 1000);
+    const m = Math.floor(elapsed / 60).toString().padStart(2,'0');
+    const s = (elapsed % 60).toString().padStart(2,'0');
+    document.getElementById('duration').textContent = `${m}:${s}`;
+  }, 1000);
+
+  // Activation time
+  document.getElementById('activationTime').textContent = new Date().toTimeString().slice(0,8);
+
+  // Alarm sound using Web Audio API
+  function createAlarmSound() {
+    try {
+      alarmCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch(e) { return; }
+
+    function playBeep(freq, duration, when) {
+      const osc = alarmCtx.createOscillator();
+      const gain = alarmCtx.createGain();
+      osc.connect(gain);
+      gain.connect(alarmCtx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'square';
+      gain.gain.setValueAtTime(0.05, when);
+      gain.gain.exponentialRampToValueAtTime(0.001, when + duration);
+      osc.start(when);
+      osc.stop(when + duration);
+    }
+
+    function alarm() {
+      if (!alarmActive) return;
+      const now = alarmCtx.currentTime;
+      playBeep(880, 0.1, now);
+      playBeep(1100, 0.1, now + 0.15);
+      playBeep(880, 0.1, now + 0.3);
+    }
+
+    alarmInterval = setInterval(alarm, 800);
+    alarm();
+  }
+
+  function toggleAlarm() {
+    alarmActive = !alarmActive;
+    document.getElementById('alarmBtn').textContent = alarmActive ? '\uD83D\uDD0A ALARM ON' : '\uD83D\uDD07 ALARM OFF';
+    if (alarmActive && !alarmCtx) createAlarmSound();
+    if (!alarmActive && alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+  }
+
+  // Auto-start alarm on first click (browser autoplay policy)
+  document.addEventListener('click', function onFirstClick() {
+    if (alarmActive && !alarmCtx) createAlarmSound();
+    document.removeEventListener('click', onFirstClick);
+  }, { once: true });
+
+  // Load critical stock data
+  function loadCriticalData() {
+    fetch('/api/lenses')
+      .then(r => r.json())
+      .then(data => {
+        const lenses = Array.isArray(data) ? data : (data.lenses || []);
+        const critical = lenses.filter(l => l.quantity === 0 || l.quantity <= (l.reorder_point || 5));
+        const outOfStock = critical.filter(l => l.quantity === 0);
+        const lowStock = critical.filter(l => l.quantity > 0 && l.quantity <= (l.reorder_point || 5));
+
+        document.getElementById('criticalCount').textContent = critical.length;
+        document.getElementById('outCount').textContent = outOfStock.length;
+
+        // Determine DEFCON level
+        let defcon = 5;
+        if (outOfStock.length > 0) defcon = 1;
+        else if (lowStock.length > 5) defcon = 2;
+        else if (lowStock.length > 2) defcon = 3;
+        else if (lowStock.length > 0) defcon = 4;
+        document.getElementById('defconLevel').textContent = defcon;
+
+        // Critical list
+        const critList = document.getElementById('criticalList');
+        if (critical.length === 0) {
+          critList.innerHTML = '<div style="text-align:center;padding:20px;color:#00ff9d;">\u2713 All stock levels normal</div>';
+        } else {
+          critList.innerHTML = critical.slice(0, 15).map(l => `
+            <div class="critical-item ${l.quantity === 0 ? 'out-of-stock' : ''}">
+              <div style="flex:1;">
+                <div style="color:#e2e8f0;font-size:0.85rem;font-weight:600;">${l.material || 'Unknown'}</div>
+                <div style="color:#94a3b8;font-size:0.72rem;">${l.drawer_location || '?'} &middot; ${l.power_min || ''}/${l.power_max || ''}</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:1.2rem;font-weight:900;color:${l.quantity === 0 ? '#ff0000' : '#ff4757'};">${l.quantity}</div>
+                <div style="font-size:0.65rem;color:#94a3b8;">units</div>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // Countdown timers (simulate days of stock remaining)
+        const countList = document.getElementById('countdownList');
+        const withDays = critical.filter(l => l.quantity > 0).slice(0, 8).map(l => ({
+          ...l,
+          daysLeft: Math.max(0, Math.round(l.quantity / Math.max(1, 1.5)))
+        }));
+
+        if (withDays.length === 0 && outOfStock.length > 0) {
+          countList.innerHTML = outOfStock.slice(0,8).map(l => `
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px;margin-bottom:8px;background:rgba(255,0,0,0.15);border-radius:8px;border-left:3px solid #ff0000;">
+              <div>
+                <div style="color:#e2e8f0;font-size:0.82rem;">${l.material}</div>
+                <div style="color:#94a3b8;font-size:0.7rem;">${l.drawer_location || '?'}</div>
+              </div>
+              <div class="stockout-timer urgent">OUT</div>
+            </div>
+          `).join('');
+        } else {
+          countList.innerHTML = withDays.map(l => {
+            const urgent = l.daysLeft <= 2;
+            return `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:10px;margin-bottom:8px;background:rgba(255,71,87,0.08);border-radius:8px;border-left:3px solid #ff4757;">
+                <div>
+                  <div style="color:#e2e8f0;font-size:0.82rem;">${l.material}</div>
+                  <div style="color:#94a3b8;font-size:0.7rem;">${l.drawer_location || '?'}</div>
+                </div>
+                <div>
+                  <div class="stockout-timer ${urgent ? 'urgent' : ''}">${l.daysLeft}d</div>
+                  <div style="font-size:0.6rem;color:#94a3b8;text-align:right;">left</div>
+                </div>
+              </div>
+            `;
+          }).join('') || '<div style="color:#555;text-align:center;padding:20px;">No countdown data</div>';
+        }
+
+        // Build checklist
+        buildChecklist(critical, outOfStock);
+      })
+      .catch(e => {
+        document.getElementById('criticalList').innerHTML = '<div style="color:#ff4757;padding:20px;">Error loading data</div>';
+      });
+  }
+
+  function buildChecklist(critical, outOfStock) {
+    checklistItems = [
+      { text: 'Notify lab manager of critical stock levels', done: false },
+      { text: 'Check in-transit orders in purchase orders', done: false },
+      ...outOfStock.map(l => ({ text: `URGENT: Reorder ${l.material} (${l.drawer_location || '?'}) - OUT OF STOCK`, done: false, urgent: true })),
+      { text: 'Create emergency purchase orders for critical items', done: false },
+      { text: 'Check supplier lead times for critical materials', done: false },
+      { text: 'Assess which jobs are affected by shortage', done: false },
+      { text: 'Contact primary suppliers for expedited shipping', done: false },
+      { text: 'Update shift log with shortage details', done: false },
+    ];
+    renderChecklist();
+  }
+
+  function renderChecklist() {
+    const el = document.getElementById('checklist');
+    el.innerHTML = checklistItems.map((item, i) => `
+      <div class="checklist-item ${item.done ? 'completed' : ''}" onclick="toggleCheck(${i})">
+        <div class="checklist-checkbox">${item.done ? '\u2713' : ''}</div>
+        <div style="font-size:0.78rem;color:${item.urgent && !item.done ? '#ff4757' : '#e2e8f0'};">${item.text}</div>
+      </div>
+    `).join('');
+    const done = checklistItems.filter(i => i.done).length;
+    document.getElementById('checklistProgress').textContent = `${done}/${checklistItems.length} complete`;
+
+    if (done === checklistItems.length && checklistItems.length > 0) {
+      document.getElementById('panic-status-line').textContent = '\u2713 ALL PROTOCOLS COMPLETE \u2014 READY TO STAND DOWN';
+      document.getElementById('panic-status-line').style.color = '#00ff9d';
+    }
+  }
+
+  function toggleCheck(i) {
+    checklistItems[i].done = !checklistItems[i].done;
+    renderChecklist();
+  }
+
+  function launchEmergencyPOs() {
+    document.getElementById('actionStatus').textContent = '\u27F3 Creating emergency purchase orders...';
+    fetch('/api/warp-reorder', { method: 'POST', headers: {'Content-Type':'application/json'} })
+      .then(r => r.json())
+      .then(data => {
+        document.getElementById('actionStatus').textContent =
+          `\u2713 Created ${data.orders_created || data.pos_created || 0} emergency POs`;
+        setTimeout(() => document.getElementById('actionStatus').textContent = '', 3000);
+      })
+      .catch(() => {
+        document.getElementById('actionStatus').textContent = '\u2717 Error creating POs';
+      });
+  }
+
+  // Ctrl+Shift+P shortcut exits to home (stand down)
+  document.addEventListener('keydown', function(e) {
+    if (e.ctrlKey && e.shiftKey && e.key === 'P') {
+      e.preventDefault();
+      window.location.href = '/';
+    }
+  });
+
+  // Initial load
+  loadCriticalData();
+  setInterval(loadCriticalData, 30000); // Refresh every 30s
+</script>
+{% endblock %}

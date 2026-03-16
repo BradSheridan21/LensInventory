@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Neuro-Optimizer — OptiLab{% endblock %}
+{% block content %}
+<div class="neuro-page">
+  <div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+      <h2 class="neuro-title">&#x1F9E0; NEURO-OPTIMIZER</h2>
+      <p class="text-muted">AI-powered drawer placement analysis. Hot items in prime locations. Cold items in the corners.</p>
+    </div>
+    <button class="btn btn-outline-success" onclick="loadAnalysis()">&#x1F504; Re-analyze</button>
+  </div>
+
+  <!-- Summary cards -->
+  <div class="row g-3 mb-4" id="summaryCards">
+    <div class="col-6 col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-success" id="statTotal">—</div>
+        <div class="text-muted small">Drawers Analyzed</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-warning" id="statMisplaced">—</div>
+        <div class="text-muted small">Misplaced Hot Items</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-info" id="statSwaps">—</div>
+        <div class="text-muted small">Swap Recommendations</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-center p-3">
+        <div class="fs-2 fw-bold text-primary" id="statGrid">—</div>
+        <div class="text-muted small">Grid Dimensions</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Swap recommendations -->
+  <div class="card mb-4">
+    <div class="card-header d-flex align-items-center gap-2">
+      &#x1F504; Recommended Drawer Swaps
+      <small class="text-muted">— Apply to instantly optimize</small>
+    </div>
+    <div class="card-body" id="swapRecommendations">
+      <div class="text-center py-4 text-muted">
+        <div class="spinner-border spinner-border-sm me-2"></div>
+        Loading analysis...
+      </div>
+    </div>
+  </div>
+
+  <!-- Efficiency table -->
+  <div class="card">
+    <div class="card-header">&#x1F4CA; Drawer Efficiency Analysis <small class="text-muted">(top 20 by access frequency)</small></div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Drawer</th>
+            <th>Material</th>
+            <th>Power Range</th>
+            <th>Access Freq.</th>
+            <th>Ergonomic Score</th>
+            <th>Efficiency</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="efficiencyTable">
+          <tr><td colspan="7" class="text-center text-muted py-3">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<style>
+.neuro-title {
+  background: linear-gradient(135deg, #00ff88, #00d4ff, #8b5cf6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 900;
+}
+
+.swap-card {
+  border: 1px solid rgba(0, 212, 255, 0.2);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: rgba(0, 212, 255, 0.03);
+}
+
+.swap-card:hover {
+  border-color: rgba(0, 212, 255, 0.4);
+}
+
+.swap-arrow {
+  font-size: 1.5rem;
+  color: #00d4ff;
+  flex-shrink: 0;
+}
+
+.eff-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.15);
+  margin-bottom: 2px;
+}
+
+.eff-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+</style>
+
+<script>
+async function loadAnalysis() {
+  document.getElementById('swapRecommendations').innerHTML =
+    '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Analyzing placement efficiency...</div>';
+  document.getElementById('efficiencyTable').innerHTML =
+    '<tr><td colspan="7" class="text-center text-muted py-3">Loading...</td></tr>';
+
+  const res = await fetch('/api/neuro-optimizer');
+
+  if (!res.ok) {
+    document.getElementById('swapRecommendations').innerHTML =
+      '<p class="text-muted text-center py-3">Not enough data to analyze placement efficiency yet. Use the lab for a few days and come back!</p>';
+    document.getElementById('efficiencyTable').innerHTML =
+      '<tr><td colspan="7" class="text-center text-muted py-3">No data available.</td></tr>';
+    return;
+  }
+
+  const d = await res.json();
+
+  document.getElementById('statTotal').textContent = d.total_analyzed;
+  document.getElementById('statMisplaced').textContent = d.misplaced_count;
+  document.getElementById('statSwaps').textContent = d.swap_recommendations.length;
+  document.getElementById('statGrid').textContent = d.grid_dimensions;
+
+  // Swap recommendations
+  if (d.swap_recommendations.length === 0) {
+    document.getElementById('swapRecommendations').innerHTML =
+      '<div class="text-success text-center py-3">&#x2705; Your drawer arrangement looks optimal! No swaps recommended.</div>';
+  } else {
+    document.getElementById('swapRecommendations').innerHTML = d.swap_recommendations.map(swap => `
+      <div class="swap-card">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+          <div class="text-center">
+            <code style="color:#ff8800;font-size:1.1rem;">${swap.drawer_a}</code><br>
+            <small class="text-muted">Hot Item</small>
+          </div>
+          <div class="swap-arrow">&#x21C4;</div>
+          <div class="text-center">
+            <code style="color:#00d4ff;font-size:1.1rem;">${swap.drawer_b}</code><br>
+            <small class="text-muted">Prime Position</small>
+          </div>
+          <div class="flex-grow-1 ms-2">
+            <small class="text-muted">${swap.reason}</small>
+            ${swap.efficiency_gain > 0 ? `<div style="color:#00ff88;font-size:0.75rem;margin-top:4px;">&#x1F4C8; Estimated efficiency gain: +${swap.efficiency_gain}</div>` : ''}
+          </div>
+          <button class="btn btn-sm btn-outline-info" onclick="applySwap(${swap.lens_a}, ${swap.lens_b}, this)">
+            &#x2705; Apply
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // Status badge map
+  const statusLabels = {
+    optimal:            '<span class="badge bg-success">Optimal</span>',
+    underutilized_prime:'<span class="badge bg-info text-dark">Prime spot, low use</span>',
+    misplaced_hotitem:  '<span class="badge bg-warning text-dark">Hot item, bad spot</span>',
+    ok:                 '<span class="badge bg-secondary">OK</span>'
+  };
+
+  document.getElementById('efficiencyTable').innerHTML = d.all_analysis.map(a => {
+    const ergoColor = a.ergonomic_score >= 60 ? '#00ff88' : a.ergonomic_score >= 30 ? '#ffaa00' : '#ff6666';
+    const ergoWidth = Math.max(2, a.ergonomic_score);
+    const effWidth  = Math.min(100, Math.max(2, a.efficiency_score * 5));
+    return `<tr>
+      <td><code>${a.drawer}</code></td>
+      <td><small>${a.material}</small></td>
+      <td><small>${a.power_min ?? '?'} / ${a.power_max ?? '?'}</small></td>
+      <td>${a.access_frequency}</td>
+      <td>
+        <div class="eff-bar"><div class="eff-fill" style="width:${ergoWidth}%;background:${ergoColor};"></div></div>
+        <small style="color:${ergoColor};">${a.ergonomic_score}%</small>
+      </td>
+      <td>
+        <div class="eff-bar"><div class="eff-fill" style="width:${effWidth}%;background:#00d4ff;"></div></div>
+        <small>${a.efficiency_score}</small>
+      </td>
+      <td>${statusLabels[a.recommendation] ?? '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function applySwap(lensA, lensB, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Applying...';
+
+  try {
+    const res = await fetch('/api/neuro-optimizer/apply-swap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lens_a: lensA, lens_b: lensB })
+    });
+    const d = await res.json();
+
+    if (d.success) {
+      btn.textContent = 'Done!';
+      btn.className = 'btn btn-sm btn-success';
+      if (window.soundSystem) window.soundSystem.play('complete');
+      setTimeout(() => loadAnalysis(), 1000);
+    } else {
+      btn.textContent = 'Error';
+      btn.className = 'btn btn-sm btn-danger';
+      btn.disabled = false;
+    }
+  } catch (e) {
+    btn.textContent = 'Error';
+    btn.className = 'btn btn-sm btn-danger';
+    btn.disabled = false;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadAnalysis);
+</script>
+{% endblock %}

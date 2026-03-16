@@ -1,0 +1,971 @@
+{% extends "base.html" %}
+{% block title %}Drawer Map — Lens Inventory{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Base drawer grid styles ─────────────────────────────────────────────── */
+  .drawer-grid-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .drawer-grid {
+    display: grid;
+    gap: 6px;
+    min-width: max-content;
+  }
+  .drawer-cell {
+    width: 108px;
+    height: 108px;
+    border-radius: 8px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+    border: 2px solid transparent;
+    position: relative;
+    overflow: hidden;
+    text-decoration: none;
+    color: inherit;
+  }
+  .drawer-cell:hover {
+    transform: scale(1.06);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.22);
+    z-index: 10;
+    border-color: rgba(255,255,255,0.5);
+  }
+  .drawer-cell.cell-good     { background: #198754; color: #fff; }
+  .drawer-cell.cell-low      { background: #ffc107; color: #212529; }
+  .drawer-cell.cell-critical { background: #dc3545; color: #fff; }
+  .drawer-cell.cell-empty {
+    background: repeating-linear-gradient(
+      45deg,
+      #6c1a22,
+      #6c1a22 8px,
+      #9b2335 8px,
+      #9b2335 16px
+    );
+    color: #ffd6d6;
+  }
+  .drawer-cell.cell-unassigned {
+    background: #e9ecef;
+    color: #adb5bd;
+    cursor: default;
+    border: 2px dashed #ced4da;
+  }
+  .drawer-cell.cell-unassigned:hover {
+    transform: none;
+    box-shadow: none;
+    border-color: #ced4da;
+  }
+  .cell-loc {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    opacity: 0.85;
+    position: relative;
+    z-index: 2;
+  }
+  .cell-abbr {
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+    flex-grow: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 2;
+  }
+  .cell-qty {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-align: right;
+    position: relative;
+    z-index: 2;
+  }
+  .cell-progress {
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.25);
+    overflow: hidden;
+    margin-top: 3px;
+    position: relative;
+    z-index: 2;
+  }
+  .cell-progress-bar {
+    height: 100%;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.75);
+    transition: width 0.3s;
+  }
+  .cell-unassigned .cell-progress { background: #dee2e6; }
+  .cell-low .cell-progress { background: rgba(0,0,0,0.12); }
+  .cell-low .cell-progress-bar { background: rgba(0,0,0,0.45); }
+  .row-label {
+    width: 32px;
+    min-width: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 1rem;
+    color: #495057;
+  }
+  .col-header-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 2px;
+    padding-left: 38px;
+  }
+  .col-header {
+    width: 108px;
+    min-width: 108px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.75rem;
+    color: #6c757d;
+    letter-spacing: 0.04em;
+  }
+  .grid-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .legend-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .legend-empty-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    display: inline-block;
+    flex-shrink: 0;
+    background: repeating-linear-gradient(
+      45deg,
+      #6c1a22, #6c1a22 4px,
+      #9b2335 4px, #9b2335 8px
+    );
+  }
+  .stat-card-dm { border-top: 4px solid; }
+
+  /* ── Heat overlay layer ──────────────────────────────────────────────────── */
+  .heat-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    transition: background 0.5s ease, opacity 0.3s ease;
+    z-index: 1;
+    opacity: 0;
+  }
+
+  /* ── Shimmer animation for hot drawers ──────────────────────────────────── */
+  .heat-shimmer {
+    animation: shimmer-heat 2s ease-in-out infinite;
+  }
+  @keyframes shimmer-heat {
+    0%, 100% { filter: brightness(1); }
+    50%       { filter: brightness(1.35) saturate(1.6); }
+  }
+
+  /* ── Heatmap legend bar ──────────────────────────────────────────────────── */
+  .heatmap-legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    background: rgba(0, 0, 0, 0.55);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 100, 0, 0.3);
+    color: #fff;
+    font-size: 0.78rem;
+  }
+  .heatmap-legend-bar {
+    width: 200px;
+    height: 12px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, #0a0032, #6400aa, #ff4400, #ff0000, #ffffff);
+    flex-shrink: 0;
+  }
+
+  /* ── Top-5 hottest drawers side panel ───────────────────────────────────── */
+  .hot-drawers-panel {
+    position: fixed;
+    right: -300px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 280px;
+    background: rgba(8, 5, 20, 0.95);
+    border: 1px solid rgba(255, 100, 0, 0.4);
+    border-right: none;
+    border-radius: 12px 0 0 12px;
+    padding: 18px 16px;
+    z-index: 1000;
+    transition: right 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    backdrop-filter: blur(8px);
+  }
+  .hot-drawers-panel.visible {
+    right: 0;
+  }
+  .hot-drawers-panel h6 {
+    color: #ff8844;
+    font-weight: 800;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 100, 0, 0.25);
+    padding-bottom: 8px;
+  }
+  .hot-drawer-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .hot-drawer-item:last-child { border-bottom: none; }
+  .hot-drawer-rank {
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: #ff8844;
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .hot-drawer-loc {
+    font-weight: 800;
+    font-size: 0.85rem;
+    color: #fff;
+    width: 36px;
+    flex-shrink: 0;
+  }
+  .hot-drawer-bar-wrap {
+    flex: 1;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .hot-drawer-bar {
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #ff4400, #ff8800);
+    transition: width 0.6s ease;
+  }
+  .hot-drawer-count {
+    font-size: 0.7rem;
+    color: #aaa;
+    width: 34px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* ── Drag-and-drop reorganize styles ────────────────────────────────────── */
+  .draggable-cell { cursor: grab !important; }
+  .draggable-cell:active { cursor: grabbing !important; }
+  .dragging { opacity: 0.4 !important; transform: scale(0.95) !important; }
+  .drag-over { border: 2px dashed #00d4ff !important; background: rgba(0,212,255,0.1) !important; transform: scale(1.05) !important; }
+  .empty-drop-target.drag-over { background: rgba(0,212,255,0.15) !important; border: 2px dashed #00d4ff !important; }
+
+  /* ── Reorganize mode active: pulse border on draggable cells ─────────────── */
+  body.reorganize-active .drawer-cell.draggable-cell {
+    box-shadow: 0 0 0 2px rgba(0,212,255,0.4);
+  }
+
+  /* ── Heatmap toggle button active state ─────────────────────────────────── */
+  #heatmapToggle.active {
+    background: linear-gradient(135deg, #ff4400, #cc0055);
+    border-color: #ff4400;
+    color: #fff;
+    box-shadow: 0 0 16px rgba(255, 68, 0, 0.6);
+  }
+  #heatmapToggle.active:hover {
+    box-shadow: 0 0 24px rgba(255, 68, 0, 0.8);
+  }
+
+  /* ── Heatmap legend row (hidden by default) ─────────────────────────────── */
+  #heatmapLegendRow {
+    display: none;
+  }
+  #heatmapLegendRow.visible {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+</style>
+
+<!-- ── Page header ─────────────────────────────────────────────────────────── -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="mb-0"><i class="bi bi-grid me-2 text-primary"></i>Drawer Map</h2>
+    <p class="text-muted small mb-0 mt-1">Visual layout of your lab's lens blank drawers</p>
+  </div>
+  <div class="d-flex gap-2 align-items-center flex-wrap">
+    <button id="reorganizeBtn" class="btn btn-outline-warning btn-sm fw-semibold" onclick="toggleReorganizeMode()">
+      🔀 REORGANIZE MODE
+    </button>
+    <button id="undoMoveBtn" class="btn btn-outline-info btn-sm fw-semibold" onclick="undoLastMove()" style="display:none;">
+      ↩ Undo Move
+    </button>
+    <button id="heatmapToggle" class="btn btn-outline-warning btn-sm fw-semibold" onclick="toggleHeatmap()">
+      🌡️ HEATMAP MODE
+    </button>
+    <a href="{{ url_for('add_lens') }}" class="btn btn-primary">
+      <i class="bi bi-plus-circle me-1"></i>Add Lens Blank
+    </a>
+  </div>
+</div>
+
+<!-- ── Summary stats ──────────────────────────────────────────────────────── -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-sm-3">
+    <div class="card stat-card-dm h-100 shadow-sm" style="border-color:#0d6efd">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Drawers Used</div>
+        <div class="fs-2 fw-bold text-primary">{{ stats.total_used }}</div>
+        <div class="text-muted small">assigned positions</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-3">
+    <div class="card stat-card-dm h-100 shadow-sm" style="border-color:#198754">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Well Stocked</div>
+        <div class="fs-2 fw-bold text-success">{{ stats.well_stocked }}</div>
+        <div class="text-muted small">&gt; 2x reorder point</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-3">
+    <div class="card stat-card-dm h-100 shadow-sm" style="border-color:#dc3545">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Critical</div>
+        <div class="fs-2 fw-bold text-danger">{{ stats.critical }}</div>
+        <div class="text-muted small">at or below reorder</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-sm-3">
+    <div class="card stat-card-dm h-100 shadow-sm" style="border-color:#6c757d">
+      <div class="card-body py-3">
+        <div class="text-muted small mb-1">Empty</div>
+        <div class="fs-2 fw-bold text-secondary">{{ stats.empty }}</div>
+        <div class="text-muted small">zero units in stock</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Legends row: stock legend + heatmap legend (shown when active) ──────── -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body py-2 px-3">
+    <div id="stockLegendRow" class="d-flex flex-wrap align-items-center gap-3">
+      <span class="fw-semibold text-muted small">Legend:</span>
+      <span class="d-flex align-items-center gap-2 small">
+        <span class="legend-swatch" style="background:#198754"></span> Well Stocked (&gt;2x reorder)
+      </span>
+      <span class="d-flex align-items-center gap-2 small">
+        <span class="legend-swatch" style="background:#ffc107"></span> Getting Low (&le;2x reorder)
+      </span>
+      <span class="d-flex align-items-center gap-2 small">
+        <span class="legend-swatch" style="background:#dc3545"></span> Critical (&le;reorder point)
+      </span>
+      <span class="d-flex align-items-center gap-2 small">
+        <span class="legend-empty-swatch"></span> Out of Stock (0 units)
+      </span>
+      <span class="d-flex align-items-center gap-2 small">
+        <span class="legend-swatch" style="background:#e9ecef;border:2px dashed #ced4da"></span> No lens assigned
+      </span>
+    </div>
+
+    <div id="heatmapLegendRow">
+      <span class="fw-semibold small" style="color:#ff8844">Heatmap:</span>
+      <div class="heatmap-legend">
+        <span style="color:#6688ff;font-weight:700">Cold</span>
+        <div class="heatmap-legend-bar"></div>
+        <span style="color:#ff4400;font-weight:700">Hot</span>
+        <span id="heatmapStats" class="ms-2" style="color:#aaa;font-size:0.72rem"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if grid %}
+<!-- ── Drawer grid ─────────────────────────────────────────────────────────── -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body p-3">
+    <div class="drawer-grid-wrapper">
+      <!-- Column headers -->
+      <div class="col-header-row">
+        {% for col in cols %}
+          <div class="col-header">{{ col }}</div>
+        {% endfor %}
+      </div>
+      <!-- Rows -->
+      {% for row_data in grid %}
+        <div class="grid-row mb-1">
+          <div class="row-label">{{ row_data.row }}</div>
+          {% for cell in row_data.cells %}
+            {% set lens = cell.lens %}
+            {% if lens %}
+              {# Determine material abbreviation #}
+              {% if lens.material == 'CR-39' %}{% set abbr = 'CR' %}
+              {% elif lens.material == 'Polycarbonate' %}{% set abbr = 'PC' %}
+              {% elif lens.material == 'Trivex' %}{% set abbr = 'TX' %}
+              {% elif lens.material == 'Hi-Index 1.60' %}{% set abbr = '1.60' %}
+              {% elif lens.material == 'Hi-Index 1.67' %}{% set abbr = '1.67' %}
+              {% elif lens.material == 'Hi-Index 1.74' %}{% set abbr = '1.74' %}
+              {% elif lens.material == 'Glass' %}{% set abbr = 'GL' %}
+              {% else %}{% set abbr = lens.material[:3] %}
+              {% endif %}
+              {# Determine cell status class #}
+              {% if lens.quantity == 0 %}{% set cell_class = 'cell-empty' %}
+              {% elif lens.quantity <= lens.reorder_point %}{% set cell_class = 'cell-critical' %}
+              {% elif lens.quantity <= lens.reorder_point * 2 %}{% set cell_class = 'cell-low' %}
+              {% else %}{% set cell_class = 'cell-good' %}
+              {% endif %}
+              {# Progress bar: max = reorder_point * 4 as a "full" reference #}
+              {% set bar_max = [lens.reorder_point * 4, 1] | max %}
+              {% set bar_pct = [(lens.quantity / bar_max * 100), 100] | min %}
+              <div class="drawer-cell {{ cell_class }}"
+                   data-drawer="{{ cell.key }}"
+                   data-lens-id="{{ lens.id }}"
+                   data-bs-toggle="modal"
+                   data-bs-target="#modal-{{ lens.id }}"
+                   title="{{ cell.key }}: {{ lens.material }} | Qty: {{ lens.quantity }}">
+                <div class="heat-overlay"></div>
+                <div class="cell-loc">{{ cell.key }}</div>
+                <div class="cell-abbr">{{ abbr }}</div>
+                <div>
+                  <div class="cell-qty">{{ lens.quantity }} units</div>
+                  <div class="cell-progress">
+                    <div class="cell-progress-bar" style="width:{{ bar_pct | round | int }}%"></div>
+                  </div>
+                </div>
+              </div>
+            {% else %}
+              <div class="drawer-cell cell-unassigned" data-drawer="{{ cell.key }}">
+                <div class="heat-overlay"></div>
+                <div class="cell-loc" style="font-size:0.6rem">{{ cell.key }}</div>
+                <div class="cell-abbr" style="font-size:0.7rem;opacity:0.4">—</div>
+                <div></div>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% else %}
+<div class="alert alert-info text-center py-5">
+  <i class="bi bi-grid fs-1 d-block mb-2"></i>
+  No drawers found. <a href="{{ url_for('add_lens') }}" class="alert-link">Add lens blanks</a> to see the map.
+</div>
+{% endif %}
+
+<!-- ── Top-5 Hottest Drawers side panel ───────────────────────────────────── -->
+<div class="hot-drawers-panel" id="hotDrawersPanel">
+  <h6>🔥 Top 5 Hottest Drawers</h6>
+  <div id="hotDrawersList">
+    <div class="text-muted small text-center py-3">Loading...</div>
+  </div>
+  <div class="mt-3 pt-2" style="border-top:1px solid rgba(255,255,255,0.08)">
+    <div class="text-muted" style="font-size:0.68rem">Based on transactions in the last 30 days</div>
+  </div>
+</div>
+
+<!-- ── Detail modals for each lens ──────────────────────────────────────────── -->
+{% for loc, lens in drawer_dict.items() %}
+<div class="modal fade" id="modal-{{ lens.id }}" tabindex="-1" aria-labelledby="modalLabel-{{ lens.id }}" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header
+        {% if lens.quantity == 0 %}bg-danger text-white
+        {% elif lens.quantity <= lens.reorder_point %}bg-danger text-white
+        {% elif lens.quantity <= lens.reorder_point * 2 %}bg-warning
+        {% else %}bg-success text-white{% endif %}">
+        <h5 class="modal-title" id="modalLabel-{{ lens.id }}">
+          <i class="bi bi-grid me-2"></i>Drawer {{ lens.drawer_location }}
+        </h5>
+        <button type="button" class="btn-close
+          {% if lens.quantity <= lens.reorder_point * 2 and lens.quantity > 0 %}{% else %}btn-close-white{% endif %}"
+          data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <table class="table table-sm table-borderless mb-0">
+              <tbody>
+                <tr>
+                  <td class="text-muted fw-semibold" style="width:40%">Drawer</td>
+                  <td><span class="drawer-badge">{{ lens.drawer_location }}</span></td>
+                </tr>
+                <tr>
+                  <td class="text-muted fw-semibold">Material</td>
+                  <td>
+                    {% if lens.material == 'CR-39' %}
+                      <span class="badge bg-primary">{{ lens.material }}</span>
+                    {% elif lens.material == 'Polycarbonate' %}
+                      <span class="badge" style="background:#6f42c1;color:white">{{ lens.material }}</span>
+                    {% elif lens.material == 'Trivex' %}
+                      <span class="badge bg-success">{{ lens.material }}</span>
+                    {% elif 'Hi-Index' in lens.material %}
+                      <span class="badge bg-warning text-dark">{{ lens.material }}</span>
+                    {% else %}
+                      <span class="badge bg-secondary">{{ lens.material }}</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                <tr>
+                  <td class="text-muted fw-semibold">Base Curve</td>
+                  <td>{{ "%.2f"|format(lens.base_curve) }}</td>
+                </tr>
+                <tr>
+                  <td class="text-muted fw-semibold">Diameter</td>
+                  <td>{{ "%.1f"|format(lens.diameter) }} mm</td>
+                </tr>
+                <tr>
+                  <td class="text-muted fw-semibold">Power Range</td>
+                  <td class="font-monospace">{{ lens.power_range_display }}</td>
+                </tr>
+                <tr>
+                  <td class="text-muted fw-semibold">Reorder Point</td>
+                  <td>{{ lens.reorder_point }}</td>
+                </tr>
+                <tr>
+                  <td class="text-muted fw-semibold">Date Added</td>
+                  <td>{{ lens.date_added.strftime('%Y-%m-%d') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="col-sm-6 d-flex flex-column justify-content-center align-items-center">
+            <div class="text-muted small mb-1">Current Stock</div>
+            <div class="display-4 fw-bold
+              {% if lens.quantity == 0 %}text-danger
+              {% elif lens.quantity <= lens.reorder_point %}text-danger
+              {% elif lens.quantity <= lens.reorder_point * 2 %}text-warning
+              {% else %}text-success{% endif %}">
+              {{ lens.quantity }}
+            </div>
+            <div class="text-muted small">units in stock</div>
+            {% if lens.is_low_stock %}
+              <span class="badge bg-danger mt-2">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>Low Stock
+              </span>
+            {% endif %}
+          </div>
+        </div>
+
+        <hr>
+
+        <!-- Quick adjust form -->
+        <div class="row g-2 align-items-center">
+          <div class="col-auto">
+            <span class="fw-semibold">Quick Adjust:</span>
+          </div>
+          <div class="col-auto">
+            <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}" class="d-inline">
+              <input type="hidden" name="delta" value="-5">
+              <button type="submit" class="btn btn-outline-danger btn-sm">-5</button>
+            </form>
+          </div>
+          <div class="col-auto">
+            <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}" class="d-inline">
+              <input type="hidden" name="delta" value="-1">
+              <button type="submit" class="btn btn-outline-danger btn-sm"
+                      {% if lens.quantity == 0 %}disabled{% endif %}>-1</button>
+            </form>
+          </div>
+          <div class="col-auto">
+            <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}" class="d-inline">
+              <input type="hidden" name="delta" value="1">
+              <button type="submit" class="btn btn-outline-success btn-sm">+1</button>
+            </form>
+          </div>
+          <div class="col-auto">
+            <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}" class="d-inline">
+              <input type="hidden" name="delta" value="5">
+              <button type="submit" class="btn btn-outline-success btn-sm">+5</button>
+            </form>
+          </div>
+          <div class="col-auto ms-2">
+            <form method="post" action="{{ url_for('adjust_quantity', lens_id=lens.id) }}"
+                  class="d-inline d-flex align-items-center gap-2" id="customAdjustForm-{{ lens.id }}">
+              <input type="number" name="delta" class="form-control form-control-sm"
+                     style="width:80px" placeholder="±N" id="customDelta-{{ lens.id }}" />
+              <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <a href="{{ url_for('lens_history', lens_id=lens.id) }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-clock-history me-1"></i>Full History
+        </a>
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('edit_lens', lens_id=lens.id) }}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-pencil me-1"></i>Edit
+          </a>
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+<!-- ── Drag-and-Drop Reorganize JavaScript ────────────────────────────────── -->
+<script>
+  let reorganizeMode = false;
+  let draggedLensId = null;
+  let draggedFromDrawer = null;
+  let lastMoveUndo = null;
+
+  function toggleReorganizeMode() {
+    if (!reorganizeMode) {
+      enableReorganizeMode();
+    } else {
+      disableReorganizeMode();
+    }
+  }
+
+  function enableReorganizeMode() {
+    reorganizeMode = true;
+    document.body.classList.add('reorganize-active');
+    const btn = document.getElementById('reorganizeBtn');
+    btn.textContent = '✅ Done Reorganizing';
+    btn.classList.remove('btn-outline-warning');
+    btn.classList.add('btn-warning');
+
+    // Disable modal triggers on lens cells while in reorganize mode
+    document.querySelectorAll('.drawer-cell[data-lens-id]').forEach(cell => {
+      cell.setAttribute('draggable', 'true');
+      cell.style.cursor = 'grab';
+      cell.classList.add('draggable-cell');
+      // Remove bootstrap modal toggle to avoid conflict during drag
+      cell.dataset.savedBsToggle = cell.getAttribute('data-bs-toggle') || '';
+      cell.dataset.savedBsTarget = cell.getAttribute('data-bs-target') || '';
+      cell.removeAttribute('data-bs-toggle');
+      cell.removeAttribute('data-bs-target');
+
+      cell.addEventListener('dragstart', handleDragStart);
+      cell.addEventListener('dragend', handleDragEnd);
+      cell.addEventListener('dragover', handleDragOver);
+      cell.addEventListener('dragleave', handleDragLeave);
+      cell.addEventListener('drop', handleDrop);
+    });
+
+    // Empty cells are also drop targets
+    document.querySelectorAll('.drawer-cell:not([data-lens-id])').forEach(cell => {
+      cell.addEventListener('dragover', handleDragOver);
+      cell.addEventListener('dragleave', handleDragLeave);
+      cell.addEventListener('drop', handleDrop);
+      cell.classList.add('empty-drop-target');
+    });
+  }
+
+  function disableReorganizeMode() {
+    reorganizeMode = false;
+    document.body.classList.remove('reorganize-active');
+    const btn = document.getElementById('reorganizeBtn');
+    btn.textContent = '🔀 REORGANIZE MODE';
+    btn.classList.remove('btn-warning');
+    btn.classList.add('btn-outline-warning');
+
+    document.querySelectorAll('.drawer-cell[data-lens-id]').forEach(cell => {
+      cell.removeAttribute('draggable');
+      cell.style.cursor = '';
+      cell.classList.remove('draggable-cell', 'dragging', 'drag-over');
+      // Restore modal triggers
+      if (cell.dataset.savedBsToggle) {
+        cell.setAttribute('data-bs-toggle', cell.dataset.savedBsToggle);
+      }
+      if (cell.dataset.savedBsTarget) {
+        cell.setAttribute('data-bs-target', cell.dataset.savedBsTarget);
+      }
+      cell.removeEventListener('dragstart', handleDragStart);
+      cell.removeEventListener('dragend', handleDragEnd);
+      cell.removeEventListener('dragover', handleDragOver);
+      cell.removeEventListener('dragleave', handleDragLeave);
+      cell.removeEventListener('drop', handleDrop);
+    });
+
+    document.querySelectorAll('.empty-drop-target').forEach(cell => {
+      cell.classList.remove('empty-drop-target', 'drag-over');
+      cell.removeEventListener('dragover', handleDragOver);
+      cell.removeEventListener('dragleave', handleDragLeave);
+      cell.removeEventListener('drop', handleDrop);
+    });
+  }
+
+  function handleDragStart(e) {
+    draggedLensId = this.dataset.lensId;
+    draggedFromDrawer = this.dataset.drawer;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedLensId);
+    this.classList.add('dragging');
+  }
+
+  function handleDragEnd() {
+    this.classList.remove('dragging');
+    document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+  }
+
+  function handleDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    this.classList.add('drag-over');
+  }
+
+  function handleDragLeave(e) {
+    // Only remove if leaving the cell itself, not entering a child
+    if (!this.contains(e.relatedTarget)) {
+      this.classList.remove('drag-over');
+    }
+  }
+
+  async function handleDrop(e) {
+    e.preventDefault();
+    this.classList.remove('drag-over');
+
+    const targetDrawer = this.dataset.drawer;
+    if (!targetDrawer || targetDrawer === draggedFromDrawer) {
+      document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+      return;
+    }
+
+    // Store for undo
+    lastMoveUndo = { lens_id: draggedLensId, new_drawer: draggedFromDrawer };
+
+    try {
+      const res = await fetch('/api/drawer/move', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({lens_id: parseInt(draggedLensId), new_drawer: targetDrawer})
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        showMoveNotification(data.message);
+        document.getElementById('undoMoveBtn').style.display = 'inline-block';
+        setTimeout(() => location.reload(), 1200);
+      } else {
+        showMoveNotification('Error: ' + (data.error || 'Move failed'));
+      }
+    } catch(err) {
+      console.error('Move failed:', err);
+      showMoveNotification('Network error — move not saved');
+    }
+
+    document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+    draggedLensId = null;
+    draggedFromDrawer = null;
+  }
+
+  async function undoLastMove() {
+    if (!lastMoveUndo) return;
+    try {
+      const res = await fetch('/api/drawer/move', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(lastMoveUndo)
+      });
+      const data = await res.json();
+      if (data.success) {
+        lastMoveUndo = null;
+        document.getElementById('undoMoveBtn').style.display = 'none';
+        showMoveNotification('Undo successful — ' + data.message);
+        setTimeout(() => location.reload(), 1000);
+      }
+    } catch(err) {
+      console.error('Undo failed:', err);
+    }
+  }
+
+  function showMoveNotification(msg) {
+    const n = document.createElement('div');
+    n.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,212,255,0.9);color:#000;padding:10px 20px;border-radius:8px;font-weight:bold;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.3);';
+    n.textContent = msg;
+    document.body.appendChild(n);
+    setTimeout(() => n.remove(), 3000);
+  }
+</script>
+
+<!-- ── Heatmap JavaScript ──────────────────────────────────────────────────── -->
+<script>
+  let heatmapActive = false;
+  let heatmapData = null;
+
+  // ── Color mapping: 0=deep blue → 25=purple → 50=orange → 75=red → 100=white-hot
+  function heatScoreToColor(score) {
+    if (score < 25) {
+      const t = score / 25;
+      return `rgba(${Math.floor(t * 100)}, 0, ${Math.floor(100 + t * 100)}, 0.8)`;
+    } else if (score < 50) {
+      const t = (score - 25) / 25;
+      return `rgba(${Math.floor(100 + t * 155)}, ${Math.floor(t * 100)}, ${Math.floor(200 - t * 200)}, 0.8)`;
+    } else if (score < 75) {
+      const t = (score - 50) / 25;
+      return `rgba(255, ${Math.floor(100 + t * 100)}, 0, 0.8)`;
+    } else {
+      const t = (score - 75) / 25;
+      return `rgba(255, ${Math.floor(200 + t * 55)}, ${Math.floor(t * 255)}, 0.8)`;
+    }
+  }
+
+  // ── Apply heat overlays to every drawer cell
+  function applyHeatmap(data) {
+    document.querySelectorAll('.drawer-cell').forEach(cell => {
+      const loc = cell.dataset.drawer;
+      const heatData = data.drawers[loc];
+      const overlay = cell.querySelector('.heat-overlay');
+      if (!overlay) return;
+
+      if (heatData) {
+        const score = heatData.heat_score;
+        const color = heatScoreToColor(score);
+
+        overlay.style.background = color;
+        overlay.style.opacity = '0.65';
+
+        // Tooltip: show heat info in addition to existing title
+        const existingTitle = cell.getAttribute('data-original-title') || cell.getAttribute('title') || '';
+        if (!cell.dataset.originalTitle) {
+          cell.dataset.originalTitle = existingTitle;
+        }
+        cell.title = `${existingTitle}\n🌡️ ${heatData.last_30_days} accesses (30d) | score: ${score}`;
+
+        // Glow effect proportional to heat
+        const glowRadius = Math.max(2, score / 5);
+        cell.style.boxShadow = `0 0 ${glowRadius}px ${color}`;
+
+        // Shimmer on very hot drawers
+        if (score > 70) {
+          cell.classList.add('heat-shimmer');
+        }
+      } else {
+        // No transactions: ice cold
+        overlay.style.background = 'rgba(0, 0, 50, 0.3)';
+        overlay.style.opacity = '0.4';
+      }
+    });
+  }
+
+  // ── Remove all heat overlays
+  function clearHeatmap() {
+    document.querySelectorAll('.drawer-cell').forEach(cell => {
+      const overlay = cell.querySelector('.heat-overlay');
+      if (overlay) {
+        overlay.style.opacity = '0';
+        // Delay clearing background until fade completes
+        setTimeout(() => { overlay.style.background = ''; }, 320);
+      }
+      cell.style.boxShadow = '';
+      cell.classList.remove('heat-shimmer');
+      // Restore original tooltip
+      if (cell.dataset.originalTitle) {
+        cell.title = cell.dataset.originalTitle;
+        delete cell.dataset.originalTitle;
+      }
+    });
+  }
+
+  // ── Render the Top-5 Hottest Drawers panel
+  function renderHotDrawersPanel(data) {
+    const list = document.getElementById('hotDrawersList');
+    const sorted = Object.entries(data.drawers)
+      .sort((a, b) => b[1].last_30_days - a[1].last_30_days)
+      .slice(0, 5);
+
+    if (sorted.length === 0) {
+      list.innerHTML = '<div class="text-muted small text-center py-3">No transaction history yet.</div>';
+      return;
+    }
+
+    const maxCount = sorted[0][1].last_30_days || 1;
+    list.innerHTML = sorted.map(([loc, d], i) => {
+      const pct = Math.round((d.last_30_days / maxCount) * 100);
+      const rankEmojis = ['🥇', '🥈', '🥉', '4', '5'];
+      const rankLabel = rankEmojis[i];
+      return `
+        <div class="hot-drawer-item">
+          <div class="hot-drawer-rank">${rankLabel}</div>
+          <div class="hot-drawer-loc">${loc}</div>
+          <div class="hot-drawer-bar-wrap">
+            <div class="hot-drawer-bar" style="width:${pct}%"></div>
+          </div>
+          <div class="hot-drawer-count">${d.last_30_days}tx</div>
+        </div>`;
+    }).join('');
+  }
+
+  // ── Main toggle function
+  async function toggleHeatmap() {
+    const btn = document.getElementById('heatmapToggle');
+    const panel = document.getElementById('hotDrawersPanel');
+    const legendRow = document.getElementById('heatmapLegendRow');
+    const stockLegendRow = document.getElementById('stockLegendRow');
+
+    if (heatmapActive) {
+      // ── Turn OFF
+      heatmapActive = false;
+      btn.classList.remove('active');
+      btn.textContent = '🌡️ HEATMAP MODE';
+      panel.classList.remove('visible');
+      legendRow.classList.remove('visible');
+      stockLegendRow.style.display = '';
+      clearHeatmap();
+      return;
+    }
+
+    // ── Turn ON: fetch data if not cached
+    btn.textContent = '⏳ Loading...';
+    btn.disabled = true;
+
+    try {
+      if (!heatmapData) {
+        const resp = await fetch('/api/drawer-heatmap');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        heatmapData = await resp.json();
+      }
+
+      heatmapActive = true;
+      btn.classList.add('active');
+      btn.textContent = '🌡️ HEATMAP MODE';
+      btn.disabled = false;
+
+      applyHeatmap(heatmapData);
+      renderHotDrawersPanel(heatmapData);
+      panel.classList.add('visible');
+      legendRow.classList.add('visible');
+      stockLegendRow.style.display = 'none';
+
+      // Update stats label
+      const statsEl = document.getElementById('heatmapStats');
+      if (statsEl) {
+        statsEl.textContent = `max: ${heatmapData.max_accesses} tx | avg: ${Math.round(heatmapData.avg_accesses)} tx`;
+      }
+    } catch (err) {
+      console.error('Heatmap fetch failed:', err);
+      btn.textContent = '🌡️ HEATMAP MODE';
+      btn.disabled = false;
+      alert('Could not load heatmap data. Please try again.');
+    }
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block title %}Predictive Forecasting — OptiLab{% endblock %}
+{% block content %}
+
+<div class="predictions-page">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+      <h2 class="predictions-title">🔮 PREDICTIVE DEMAND FORECASTING</h2>
+      <p class="text-muted">Statistical demand modeling &bull; Linear regression + Exponential smoothing + Day-of-week patterns</p>
+    </div>
+    <div>
+      <span id="predictionStatus" class="badge bg-secondary">Loading...</span>
+    </div>
+  </div>
+
+  <!-- Risk Summary Cards -->
+  <div class="row g-3 mb-4" id="riskSummary">
+    <div class="col-md-4">
+      <div class="risk-card risk-critical card text-center p-3">
+        <div class="risk-count" id="criticalCount">—</div>
+        <div class="risk-label">CRITICAL (&lt;7 days)</div>
+        <div class="risk-sublabel">Stockout imminent</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="risk-card risk-warning card text-center p-3">
+        <div class="risk-count" id="warningCount">—</div>
+        <div class="risk-label">WARNING (7-14 days)</div>
+        <div class="risk-sublabel">Order this week</div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="risk-card risk-watch card text-center p-3">
+        <div class="risk-count" id="watchCount">—</div>
+        <div class="risk-label">WATCHING (14-30 days)</div>
+        <div class="risk-sublabel">On the radar</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stockout Timeline -->
+  <div class="card mb-4">
+    <div class="card-header d-flex justify-content-between">
+      <span>&#x26A1; Predicted Stockout Timeline (Next 30 Days)</span>
+      <small class="text-muted">Sorted by urgency</small>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead>
+            <tr>
+              <th>Lens</th>
+              <th>Drawer</th>
+              <th>Current Stock</th>
+              <th>Daily Usage</th>
+              <th>Trend</th>
+              <th>Stockout In</th>
+              <th>Confidence</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="riskTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-lens forecast viewer -->
+  <div class="card mb-4">
+    <div class="card-header">&#x1F4C8; 30-Day Demand Forecast &mdash; Select a Lens</div>
+    <div class="card-body">
+      <div class="row mb-3">
+        <div class="col-md-6">
+          <select class="form-select" id="lensSelect" onchange="loadLensForecast()">
+            <option value="">— Select a lens blank —</option>
+            {% for lens in lenses %}
+            <option value="{{ lens.id }}">{{ lens.drawer_location }} | {{ lens.material }} | {{ lens.power_min }}/{{ lens.power_max }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div id="forecastChartContainer" style="display:none;">
+        <canvas id="forecastChart" height="100"></canvas>
+        <div class="row mt-3 g-2" id="forecastStats"></div>
+      </div>
+      <div id="noForecastMsg" class="text-center text-muted py-4">Select a lens to see its 30-day demand forecast</div>
+    </div>
+  </div>
+</div>
+
+<style>
+.predictions-title {
+  background: linear-gradient(135deg, #ff00ff, #00d4ff, #00ff88);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  font-weight: 900;
+}
+.risk-card { border-radius: 12px; border: 1px solid; }
+.risk-critical { border-color: rgba(255,50,50,0.4) !important; background: rgba(255,0,0,0.05) !important; }
+.risk-warning  { border-color: rgba(255,170,0,0.4) !important; background: rgba(255,170,0,0.05) !important; }
+.risk-watch    { border-color: rgba(0,212,255,0.4) !important; background: rgba(0,212,255,0.05) !important; }
+.risk-count { font-size: 3rem; font-weight: 900; line-height: 1; }
+.risk-critical .risk-count { color: #ff3333; }
+.risk-warning  .risk-count { color: #ffaa00; }
+.risk-watch    .risk-count { color: #00d4ff; }
+.risk-label    { font-weight: bold; text-transform: uppercase; letter-spacing: 1px; font-size: 0.75rem; margin-top: 4px; }
+.risk-sublabel { color: #888; font-size: 0.7rem; }
+.trend-up      { color: #ff6666; }
+.trend-down    { color: #00ff88; }
+.trend-stable  { color: #aaa; }
+.days-bar      { height: 6px; border-radius: 3px; margin-top: 4px; }
+.confidence-bar  { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); }
+.confidence-fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, #ff3333, #ffaa00, #00ff88); }
+.stat-mini { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+let forecastChart = null;
+
+async function loadPredictionsSummary() {
+  try {
+    const res = await fetch('/api/predictions/summary');
+    const data = await res.json();
+
+    document.getElementById('criticalCount').textContent = data.critical_count;
+    document.getElementById('warningCount').textContent  = data.warning_count;
+    document.getElementById('watchCount').textContent    = data.watch_count;
+
+    const statusEl = document.getElementById('predictionStatus');
+    if (data.critical_count > 0) {
+      statusEl.className   = 'badge bg-danger';
+      statusEl.textContent = '\u26A0 ' + data.critical_count + ' CRITICAL';
+    } else if (data.warning_count > 0) {
+      statusEl.className   = 'badge bg-warning text-dark';
+      statusEl.textContent = data.warning_count + ' WARNING';
+    } else {
+      statusEl.className   = 'badge bg-success';
+      statusEl.textContent = 'All Clear';
+    }
+
+    renderRiskTable(data.at_risk);
+  } catch (err) {
+    document.getElementById('predictionStatus').textContent = 'Error loading data';
+    console.error(err);
+  }
+}
+
+function renderRiskTable(risks) {
+  const tbody = document.getElementById('riskTable');
+  if (!risks || risks.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">No lenses predicted to stock out in the next 30 days. Lab looks healthy!</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = risks.map(r => {
+    const trendIcon  = r.trend_direction === 'increasing' ? '&#x1F4C8;' : r.trend_direction === 'decreasing' ? '&#x1F4C9;' : '&#x27A1;&#xFE0F;';
+    const trendClass = r.trend_direction === 'increasing' ? 'trend-up' : r.trend_direction === 'decreasing' ? 'trend-down' : 'trend-stable';
+    const urgencyColor = r.urgency === 'critical' ? '#ff3333' : r.urgency === 'warning' ? '#ffaa00' : '#00d4ff';
+    const daysBarWidth = Math.min(100, (r.stockout_day / 30) * 100);
+
+    return `<tr>
+      <td>${r.material}<br><small class="text-muted">${r.power_min} to ${r.power_max}</small></td>
+      <td><code>${r.drawer_location}</code></td>
+      <td>${r.current_qty} units</td>
+      <td>${r.avg_daily_usage}/day</td>
+      <td class="${trendClass}">${trendIcon} ${r.trend_direction}</td>
+      <td>
+        <strong style="color:${urgencyColor};">${r.stockout_day}d</strong>
+        <div class="days-bar" style="background:rgba(255,255,255,0.05);">
+          <div style="width:${daysBarWidth}%;height:100%;background:${urgencyColor};border-radius:3px;"></div>
+        </div>
+      </td>
+      <td>
+        <div class="confidence-bar"><div class="confidence-fill" style="width:${r.confidence}%;"></div></div>
+        <small class="text-muted">${r.confidence}%</small>
+      </td>
+      <td>
+        <button class="btn btn-xs btn-outline-info" style="font-size:0.7rem;padding:2px 8px;"
+                onclick="document.getElementById('lensSelect').value='${r.id}';loadLensForecast();">
+          &#x1F4C8; Forecast
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadLensForecast() {
+  const lensId = document.getElementById('lensSelect').value;
+  if (!lensId) return;
+
+  document.getElementById('forecastChartContainer').style.display = 'none';
+  document.getElementById('noForecastMsg').textContent = 'Loading forecast...';
+  document.getElementById('noForecastMsg').style.display = 'block';
+
+  try {
+    const res = await fetch('/api/predictions/lens/' + lensId);
+    if (!res.ok) {
+      document.getElementById('noForecastMsg').textContent = 'Not enough transaction history to generate a forecast for this lens.';
+      return;
+    }
+
+    const data = await res.json();
+    document.getElementById('noForecastMsg').style.display = 'none';
+    document.getElementById('forecastChartContainer').style.display = 'block';
+
+    renderForecastChart(data);
+    renderForecastStats(data);
+  } catch (err) {
+    document.getElementById('noForecastMsg').textContent = 'Error loading forecast data.';
+    console.error(err);
+  }
+}
+
+function renderForecastChart(data) {
+  const labels    = data.forecasts.map(f => f.day_of_week + ' ' + f.date.slice(5));
+  const predicted = data.forecasts.map(f => f.predicted_usage);
+
+  // Running projected stock level
+  let runningStock = data.current_qty;
+  const stockLevels = data.forecasts.map(f => {
+    runningStock = Math.max(0, runningStock - f.predicted_usage);
+    return parseFloat(runningStock.toFixed(2));
+  });
+
+  const finalStock = stockLevels[stockLevels.length - 1];
+  const stockLineColor = finalStock <= data.reorder_point ? '#ff3333' : '#00ff88';
+
+  if (forecastChart) {
+    forecastChart.destroy();
+    forecastChart = null;
+  }
+
+  const ctx = document.getElementById('forecastChart').getContext('2d');
+  forecastChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Predicted Daily Usage',
+          data: predicted,
+          backgroundColor: 'rgba(0, 212, 255, 0.4)',
+          borderColor: '#00d4ff',
+          borderWidth: 1,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Projected Stock Level',
+          data: stockLevels,
+          type: 'line',
+          borderColor: stockLineColor,
+          backgroundColor: 'transparent',
+          borderWidth: 2,
+          pointRadius: 2,
+          yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#aaa' } }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#888', maxRotation: 45, font: { size: 10 } },
+          grid:  { color: 'rgba(255,255,255,0.05)' }
+        },
+        y: {
+          ticks: { color: '#888' },
+          grid:  { color: 'rgba(255,255,255,0.05)' },
+          title: { display: true, text: 'Daily Usage', color: '#888' }
+        },
+        y1: {
+          position: 'right',
+          ticks: { color: '#888' },
+          grid:  { display: false },
+          title: { display: true, text: 'Stock Level', color: '#888' }
+        }
+      }
+    }
+  });
+}
+
+function renderForecastStats(data) {
+  const statsDiv   = document.getElementById('forecastStats');
+  const trendColor = data.trend_direction === 'increasing' ? '#ff6666' : data.trend_direction === 'decreasing' ? '#00ff88' : '#aaa';
+  const trendIcon  = data.trend_direction === 'increasing' ? '&#x1F4C8;' : data.trend_direction === 'decreasing' ? '&#x1F4C9;' : '&#x27A1;&#xFE0F;';
+  const daysColor  = data.days_of_stock < 7 ? '#ff3333' : data.days_of_stock < 14 ? '#ffaa00' : '#00ff88';
+  const daysLabel  = data.days_of_stock === 999 ? '&infin;' : data.days_of_stock + 'd';
+
+  statsDiv.innerHTML = `
+    <div class="col-6 col-md-3">
+      <div class="stat-mini card text-center p-2">
+        <div style="font-size:1.4rem;color:#00d4ff;font-weight:bold;">${data.avg_daily_usage}</div>
+        <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Avg Daily Usage</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-mini card text-center p-2">
+        <div style="font-size:1.4rem;color:${trendColor};font-weight:bold;">${trendIcon}</div>
+        <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Demand Trend</div>
+        <div style="font-size:0.65rem;color:${trendColor};">${data.trend_direction}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-mini card text-center p-2">
+        <div style="font-size:1.4rem;color:${daysColor};font-weight:bold;">${daysLabel}</div>
+        <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Days of Stock</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat-mini card text-center p-2">
+        <div style="font-size:1.4rem;color:#aaa;font-weight:bold;">${data.confidence}%</div>
+        <div style="font-size:0.7rem;color:#888;text-transform:uppercase;">Model Confidence</div>
+      </div>
+    </div>
+  `;
+}
+
+document.addEventListener('DOMContentLoaded', loadPredictionsSummary);
+</script>
+{% endblock %}

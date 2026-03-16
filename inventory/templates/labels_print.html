@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drawer Labels — Lens Inventory</title>
+  <style>
+    /* ── Reset ──────────────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Page setup ──────────────────────────────────────────────────────────── */
+    @page {
+      size: letter portrait;
+      margin: 0.4in 0.35in;
+    }
+
+    body {
+      background: #ffffff;
+      font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+      color: #111111;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* ── Label grid ──────────────────────────────────────────────────────────── */
+    .label-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.18in;
+      width: 100%;
+    }
+
+    /* ── Individual label ────────────────────────────────────────────────────── */
+    .label {
+      width: 100%;
+      /* 2.5" × 1.5" target; let the grid handle width, fix height */
+      height: 1.5in;
+      border: 1.5px solid #2d3748;
+      border-radius: 5px;
+      display: flex;
+      overflow: hidden;
+      page-break-inside: avoid;
+      break-inside: avoid;
+      background: #ffffff;
+    }
+
+    /* Left column: text info */
+    .label-text {
+      flex: 1;
+      padding: 7px 7px 5px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    .label-drawer {
+      font-size: 1.7rem;
+      font-weight: 900;
+      letter-spacing: -1.5px;
+      line-height: 1;
+      color: #0d6efd;
+    }
+
+    .label-material {
+      font-size: 0.56rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #4a5568;
+      margin-top: 1px;
+    }
+
+    .label-specs {
+      font-size: 0.58rem;
+      color: #2d3748;
+      line-height: 1.6;
+      margin-top: 3px;
+    }
+
+    .label-specs strong {
+      color: #111;
+    }
+
+    .label-footer {
+      font-size: 0.48rem;
+      color: #a0aec0;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 3px;
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Right column: QR code */
+    .label-qr {
+      width: 1.1in;
+      min-width: 1.1in;
+      background: #f7fafc;
+      border-left: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+    }
+
+    .label-qr img {
+      width: 80px;
+      height: 80px;
+      image-rendering: pixelated;
+      display: block;
+    }
+
+    .label-qr .qr-caption {
+      font-size: 0.45rem;
+      color: #718096;
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    /* Low stock indicator strip */
+    .label.low-stock {
+      border-color: #e53e3e;
+    }
+    .label.low-stock .label-drawer {
+      color: #c53030;
+    }
+
+    /* ── Screen-only: print button bar ─────────────────────────────────────── */
+    .print-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: #1a202c;
+      color: #fff;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 9999;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 0.9rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+
+    .print-bar .btn-print {
+      background: #0d6efd;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 20px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .print-bar .btn-print:hover {
+      background: #0b5ed7;
+    }
+
+    .print-bar .btn-back {
+      background: transparent;
+      color: #a0aec0;
+      border: 1px solid #4a5568;
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .print-bar .btn-back:hover {
+      color: #fff;
+      border-color: #a0aec0;
+    }
+
+    .print-bar-spacer {
+      height: 50px;
+    }
+
+    /* ── Print media ─────────────────────────────────────────────────────────── */
+    @media print {
+      .print-bar,
+      .print-bar-spacer {
+        display: none !important;
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      .label-grid {
+        gap: 0.15in;
+      }
+
+      .label {
+        border-color: #2d3748 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="print-bar">
+    <div>
+      <strong>{{ lenses|length }} label{{ 's' if lenses|length != 1 else '' }}</strong>
+      ready to print
+    </div>
+    <div class="d-flex gap-2" style="display:flex;gap:10px;">
+      <a href="javascript:history.back()" class="btn-back">&#8592; Back</a>
+      <button class="btn-print" onclick="window.print()">&#128438; Print Labels</button>
+    </div>
+  </div>
+  <div class="print-bar-spacer"></div>
+
+  <div class="label-grid">
+    {% for item in lenses %}
+    {% set lens = item.lens %}
+    <div class="label {% if lens.is_low_stock %}low-stock{% endif %}">
+      <div class="label-text">
+        <div>
+          <div class="label-drawer">{{ lens.drawer_location }}</div>
+          <div class="label-material">{{ lens.material }}</div>
+        </div>
+        <div class="label-specs">
+          <div><strong>Range:</strong> {{ lens.power_range_display }}</div>
+          <div><strong>BC:</strong> {{ "%.2f"|format(lens.base_curve) }}&nbsp;&nbsp;<strong>D:</strong> {{ "%.1f"|format(lens.diameter) }}</div>
+          <div><strong>Qty:</strong>
+            <span {% if lens.quantity == 0 %}style="color:#c53030;font-weight:700;"
+                  {% elif lens.is_low_stock %}style="color:#d97706;font-weight:700;"{% endif %}>
+              {{ lens.quantity }}
+            </span>
+            {% if lens.is_low_stock and lens.quantity > 0 %}<small style="color:#d97706;">(LOW)</small>{% endif %}
+            {% if lens.quantity == 0 %}<small style="color:#c53030;">(EMPTY)</small>{% endif %}
+          </div>
+        </div>
+        <div class="label-footer">
+          Lens Inventory &middot; {{ lens.drawer_location }}
+        </div>
+      </div>
+      <div class="label-qr">
+        {% if item.qr_b64 %}
+          <img src="data:image/png;base64,{{ item.qr_b64 }}"
+               alt="QR {{ lens.drawer_location }}">
+          <div class="qr-caption">Scan to open<br>drawer {{ lens.drawer_location }}</div>
+        {% else %}
+          <div class="qr-caption" style="font-size:0.5rem;color:#a0aec0;text-align:center;padding:4px;">
+            Install<br>qrcode[pil]<br>for QR codes
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <script>
+    // Auto-trigger print dialog after images are loaded
+    window.onload = function () {
+      // Small delay lets the browser fully render QR images
+      setTimeout(function () { window.print(); }, 400);
+    };
+  </script>
+</body>
+</html>

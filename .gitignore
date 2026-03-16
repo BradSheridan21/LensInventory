@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+instance/
+inventory/instance/
+inventory/venv/
+venv/
+*.db
+.env

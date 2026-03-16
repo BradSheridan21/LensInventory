@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+{% block title %}Lab Vitals — OptiLab{% endblock %}
+{% block content %}
+<div class="vitals-page">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="vitals-title mb-0">&#x1F3E5; LAB VITALS MONITOR</h2>
+    <div class="d-flex align-items-center gap-3">
+      <span class="vitals-live-badge">&#x25CF; LIVE</span>
+      <span id="vitalsTimestamp" class="text-muted" style="font-size:0.75rem;font-family:monospace;"></span>
+      <a href="{{ url_for('leaderboard') }}" class="btn btn-sm"
+         style="background:rgba(255,215,0,0.15);border:1px solid rgba(255,215,0,0.4);color:#ffd700;font-family:monospace;font-size:0.8rem;">
+        &#x26A1; Speed Leaderboard
+      </a>
+    </div>
+  </div>
+
+  <!-- Main vitals grid -->
+  <div class="row g-3 mb-4">
+
+    <!-- THROUGHPUT (units in + out today) -->
+    <div class="col-md-3">
+      <div class="vital-card vital-heartrate card">
+        <div class="vital-label">THROUGHPUT</div>
+        <div class="vital-value" id="vitalThroughput">—</div>
+        <div class="vital-unit">units / day</div>
+        <div id="vitalTransactions" style="font-size:0.7rem;color:rgba(0,212,255,0.5);margin-top:6px;font-family:monospace;"></div>
+      </div>
+    </div>
+
+    <!-- STOCK FLOW (in vs out) -->
+    <div class="col-md-3">
+      <div class="vital-card vital-bp card">
+        <div class="vital-label">STOCK FLOW</div>
+        <div class="vital-value">
+          <span id="vitalIn" style="color:#00ff88;">—</span>
+          <span style="color:#555;font-size:1rem;"> / </span>
+          <span id="vitalOut" style="color:#ff6666;">—</span>
+        </div>
+        <div class="vital-unit">in / out today</div>
+        <div class="mt-2" style="height:8px;background:#111;border-radius:4px;overflow:hidden;">
+          <div id="flowBarIn" style="height:100%;background:#00ff88;border-radius:4px;width:50%;transition:width 1s ease;"></div>
+        </div>
+        <div id="vitalNetFlow" style="font-size:0.7rem;margin-top:6px;font-family:monospace;"></div>
+      </div>
+    </div>
+
+    <!-- INVENTORY HEALTH -->
+    <div class="col-md-3">
+      <div class="vital-card vital-oxygen card">
+        <div class="vital-label">INV HEALTH</div>
+        <div class="vital-value" id="vitalHealth">—</div>
+        <div class="vital-unit">avg health score</div>
+        <div style="margin-top:8px;">
+          <span id="vitalZero" style="color:#ff3333;font-size:0.72rem;font-family:monospace;"></span>
+          <span id="vitalLow" style="color:#ffaa00;font-size:0.72rem;font-family:monospace;"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RUSH JOBS -->
+    <div class="col-md-3">
+      <div class="vital-card vital-temp card">
+        <div class="vital-label">RUSH JOBS</div>
+        <div class="vital-value" id="vitalRush">—</div>
+        <div class="vital-unit">active rush jobs</div>
+        <div id="vitalJobsToday" style="font-size:0.72rem;color:#888;margin-top:8px;font-family:monospace;"></div>
+        <div id="vitalWaste" style="font-size:0.72rem;color:#888;margin-top:2px;font-family:monospace;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ECG-style activity trace -->
+  <div class="card mb-4" style="background:#000814!important;border-color:rgba(0,255,136,0.15)!important;">
+    <div class="card-header" style="background:#000814!important;border-color:rgba(0,255,136,0.15)!important;color:#00ff88;font-family:monospace;font-size:0.8rem;letter-spacing:2px;">
+      &#x1F4C8; ACTIVITY TRACE — Real-time Transaction Feed
+    </div>
+    <div class="card-body p-0" style="background:#000814;">
+      <canvas id="ecgCanvas" height="120" style="width:100%;display:block;"></canvas>
+    </div>
+  </div>
+
+  <!-- Bottom status row -->
+  <div class="row g-3">
+    <div class="col-md-4">
+      <div class="card" style="background:#000814!important;border-color:rgba(0,255,136,0.15)!important;">
+        <div class="card-body text-center py-4">
+          <div class="vital-indicator-circle" id="systemStatus">
+            <div class="indicator-inner">OK</div>
+          </div>
+          <div style="margin-top:10px;font-size:0.75rem;color:#888;text-transform:uppercase;letter-spacing:2px;font-family:monospace;">System Status</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card" style="background:#000814!important;border-color:rgba(0,212,255,0.15)!important;">
+        <div class="card-body text-center py-4">
+          <div style="font-size:3rem;font-weight:900;color:#00d4ff;text-shadow:0 0 20px rgba(0,212,255,0.6);font-family:monospace;" id="vitalSkus">—</div>
+          <div style="font-size:0.72rem;color:#888;text-transform:uppercase;letter-spacing:2px;font-family:monospace;margin-top:4px;">Total SKUs Tracked</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card" style="background:#000814!important;border-color:rgba(255,215,0,0.15)!important;">
+        <div class="card-body text-center py-4">
+          <div style="font-size:3rem;font-weight:900;color:#ffd700;text-shadow:0 0 20px rgba(255,215,0,0.6);font-family:monospace;" id="vitalTotalUnits">—</div>
+          <div style="font-size:0.72rem;color:#888;text-transform:uppercase;letter-spacing:2px;font-family:monospace;margin-top:4px;">Total Units in Lab</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.vitals-page { font-family: 'Courier New', monospace; }
+.vitals-title {
+  color: #00ff88;
+  font-weight: 900;
+  letter-spacing: 3px;
+  text-shadow: 0 0 20px rgba(0,255,136,0.5);
+}
+.vitals-live-badge {
+  color: #00ff88;
+  font-size: 0.8rem;
+  font-family: monospace;
+  animation: vitals-pulse 1s ease-in-out infinite;
+}
+@keyframes vitals-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+.vital-card {
+  background: #000814 !important;
+  border: 1px solid rgba(0,255,136,0.2) !important;
+  padding: 18px;
+  position: relative;
+  overflow: hidden;
+  min-height: 130px;
+}
+.vital-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0px,
+    transparent 3px,
+    rgba(0,255,136,0.02) 3px,
+    rgba(0,255,136,0.02) 4px
+  );
+  pointer-events: none;
+}
+.vital-label {
+  font-size: 0.62rem;
+  color: #00ff88;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  margin-bottom: 8px;
+}
+.vital-value {
+  font-size: 2.8rem;
+  font-weight: 900;
+  color: #00ff88;
+  text-shadow: 0 0 20px rgba(0,255,136,0.7);
+  line-height: 1;
+  font-family: monospace;
+}
+.vital-unit {
+  font-size: 0.62rem;
+  color: rgba(0,255,136,0.4);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 4px;
+}
+.vital-heartrate .vital-value {
+  color: #00d4ff;
+  text-shadow: 0 0 20px rgba(0,212,255,0.7);
+}
+.vital-heartrate .vital-label { color: #00d4ff; }
+.vital-bp .vital-value { font-size: 2rem; }
+.vital-oxygen .vital-value { color: #00ff88; }
+.vital-temp .vital-value {
+  color: #ffaa00;
+  text-shadow: 0 0 20px rgba(255,170,0,0.7);
+}
+.vital-temp .vital-label { color: #ffaa00; }
+.vital-indicator-circle {
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  border: 3px solid #00ff88;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  animation: vitals-pulse 2s ease-in-out infinite;
+}
+.indicator-inner {
+  font-size: 0.9rem;
+  font-weight: bold;
+  color: #00ff88;
+  letter-spacing: 2px;
+  font-family: monospace;
+}
+</style>
+
+<script>
+(function () {
+  var ecgData = [];
+  var ecgAnimRunning = false;
+
+  function drawECG() {
+    var canvas = document.getElementById('ecgCanvas');
+    if (!canvas) return;
+    canvas.width = canvas.parentElement.clientWidth || 800;
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width;
+    var H = canvas.height;
+
+    ctx.fillStyle = '#000814';
+    ctx.fillRect(0, 0, W, H);
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(0,255,136,0.07)';
+    ctx.lineWidth = 1;
+    for (var x = 0; x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (var y = 0; y < H; y += 20) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Scrolling ECG wave
+    while (ecgData.length > W) ecgData.shift();
+    var baseY = H / 2;
+
+    if (ecgData.length > 1) {
+      ctx.beginPath();
+      ctx.strokeStyle = '#00ff88';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#00ff88';
+      ctx.shadowBlur = 8;
+
+      for (var i = 0; i < ecgData.length; i++) {
+        var px = i;
+        var py = baseY - ecgData[i] * (H * 0.38);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Bright dot at the leading edge
+      var lastVal = ecgData[ecgData.length - 1];
+      var lastX = ecgData.length - 1;
+      var lastY = baseY - lastVal * (H * 0.38);
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#00ff88';
+      ctx.shadowColor = '#00ff88';
+      ctx.shadowBlur = 16;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    requestAnimationFrame(drawECG);
+  }
+
+  function generateECGBeat() {
+    // Classic PQRST waveform approximation
+    var beat = [0, 0.05, 0.1, -0.1, 0.9, -0.45, 0.18, 0, -0.06, 0, 0, 0.12, 0.12, 0];
+    for (var i = 0; i < beat.length; i++) ecgData.push(beat[i]);
+    for (var j = 0; j < 22; j++) ecgData.push(0);
+  }
+
+  async function loadVitals() {
+    try {
+      var res = await fetch('/api/vitals');
+      var d = await res.json();
+
+      document.getElementById('vitalsTimestamp').textContent =
+        new Date(d.timestamp + 'Z').toLocaleTimeString();
+
+      // Throughput
+      var totalFlow = d.throughput.units_in_today + d.throughput.units_out_today;
+      document.getElementById('vitalThroughput').textContent = totalFlow;
+      document.getElementById('vitalTransactions').textContent =
+        d.throughput.transactions_today + ' transactions today';
+
+      // Flow
+      document.getElementById('vitalIn').textContent = '+' + d.throughput.units_in_today;
+      document.getElementById('vitalOut').textContent = '-' + d.throughput.units_out_today;
+      var netFlow = d.throughput.net_flow;
+      var netEl = document.getElementById('vitalNetFlow');
+      netEl.textContent = 'Net: ' + (netFlow >= 0 ? '+' : '') + netFlow + ' units';
+      netEl.style.color = netFlow >= 0 ? '#00ff88' : '#ff6666';
+
+      // Flow bar — proportion of "in" vs total
+      var totalMoved = d.throughput.units_in_today + d.throughput.units_out_today;
+      var inPct = totalMoved > 0 ? (d.throughput.units_in_today / totalMoved * 100) : 50;
+      document.getElementById('flowBarIn').style.width = inPct + '%';
+
+      // Inventory health
+      var health = d.inventory.avg_health;
+      var healthEl = document.getElementById('vitalHealth');
+      healthEl.textContent = Math.round(health) + '%';
+      healthEl.style.color = health >= 70 ? '#00ff88' : health >= 40 ? '#ffaa00' : '#ff3333';
+      healthEl.style.textShadow = '0 0 20px ' + (health >= 70 ? 'rgba(0,255,136,0.7)' : health >= 40 ? 'rgba(255,170,0,0.7)' : 'rgba(255,51,51,0.7)');
+
+      document.getElementById('vitalZero').textContent =
+        '\u26AB ' + d.inventory.zero_stock + ' empty  ';
+      document.getElementById('vitalLow').textContent =
+        '\u26A0 ' + d.inventory.low_stock + ' low';
+
+      // Rush jobs
+      var rushEl = document.getElementById('vitalRush');
+      rushEl.textContent = d.jobs.rush_active;
+      rushEl.style.color = d.jobs.rush_active >= 5 ? '#ff3333' :
+                           d.jobs.rush_active >= 2 ? '#ffaa00' : '#00ff88';
+      rushEl.style.textShadow = '0 0 20px ' +
+        (d.jobs.rush_active >= 5 ? 'rgba(255,51,51,0.7)' :
+         d.jobs.rush_active >= 2 ? 'rgba(255,170,0,0.7)' : 'rgba(255,170,0,0.5)');
+
+      document.getElementById('vitalJobsToday').textContent =
+        d.jobs.completed_today + '/' + d.jobs.created_today + ' jobs done today';
+      document.getElementById('vitalWaste').textContent =
+        '\u2672 ' + d.quality.waste_today + ' waste events today';
+
+      // System status circle
+      var statusEl = document.getElementById('systemStatus');
+      var innerEl = statusEl.querySelector('.indicator-inner');
+      if (d.inventory.zero_stock > 3 || d.jobs.rush_active > 5) {
+        statusEl.style.borderColor = '#ff3333';
+        statusEl.style.boxShadow = '0 0 20px rgba(255,51,51,0.4)';
+        innerEl.style.color = '#ff3333';
+        innerEl.textContent = 'ALERT';
+      } else if (d.inventory.low_stock > 5 || d.jobs.rush_active >= 2) {
+        statusEl.style.borderColor = '#ffaa00';
+        statusEl.style.boxShadow = '0 0 20px rgba(255,170,0,0.4)';
+        innerEl.style.color = '#ffaa00';
+        innerEl.textContent = 'WARN';
+      } else {
+        statusEl.style.borderColor = '#00ff88';
+        statusEl.style.boxShadow = '0 0 20px rgba(0,255,136,0.3)';
+        innerEl.style.color = '#00ff88';
+        innerEl.textContent = 'OK';
+      }
+
+      document.getElementById('vitalSkus').textContent = d.inventory.total_skus;
+      document.getElementById('vitalTotalUnits').textContent = d.inventory.total_units;
+
+      // Trigger ECG beat when there is any activity
+      if (totalFlow > 0 || d.jobs.completed_today > 0 || d.jobs.created_today > 0) {
+        generateECGBeat();
+      }
+    } catch (e) {
+      // silently ignore fetch errors — the page will retry on the next interval
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    drawECG();
+
+    // Keep the trace alive with idle baseline ticks
+    setInterval(function () {
+      if (Math.random() > 0.65) {
+        generateECGBeat();
+      } else {
+        ecgData.push(0);
+      }
+    }, 600);
+
+    loadVitals();
+    setInterval(loadVitals, 5000);
+  });
+})();
+</script>
+{% endblock %}

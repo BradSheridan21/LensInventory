@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Label Generator — Lens Inventory{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2 class="mb-0"><i class="bi bi-upc-scan me-2 text-primary"></i>QR Label Generator</h2>
+  <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+  </a>
+</div>
+
+{% if not qrcode_available %}
+<div class="alert alert-warning d-flex gap-2 mb-4">
+  <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+  <div>
+    <strong>QR code library not installed.</strong>
+    Labels will print without QR codes until you install the required package.<br>
+    Run: <code>pip install qrcode[pil]</code> then restart the server.
+  </div>
+</div>
+{% endif %}
+
+{# Label preview card #}
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-list-check me-2"></i>Select Drawers to Print</span>
+        <div class="d-flex align-items-center gap-3">
+          <span class="badge bg-primary px-3 py-2" id="selectedCount">0 selected</span>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="selectAll">Select All</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="deselectAll">Deselect All</button>
+          </div>
+        </div>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+          <table class="table table-sm table-hover mb-0" style="font-size:0.84rem;">
+            <thead class="table-dark sticky-top">
+              <tr>
+                <th style="width:40px;">
+                  <input type="checkbox" id="masterCheck" class="form-check-input">
+                </th>
+                <th>Drawer</th>
+                <th>Material</th>
+                <th>Power Range</th>
+                <th>BC / Diam</th>
+                <th>Qty</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for lens in lenses %}
+              <tr class="lens-row" data-drawer="{{ lens.drawer_location }}">
+                <td>
+                  <input type="checkbox" class="form-check-input lens-check"
+                         value="{{ lens.drawer_location }}" id="chk_{{ lens.id }}">
+                </td>
+                <td>
+                  <label for="chk_{{ lens.id }}" class="font-monospace fw-bold mb-0"
+                         style="cursor:pointer;">{{ lens.drawer_location }}</label>
+                </td>
+                <td>{{ lens.material }}</td>
+                <td class="font-monospace">{{ lens.power_range_display }}</td>
+                <td>{{ "%.2f"|format(lens.base_curve) }} / {{ "%.1f"|format(lens.diameter) }}</td>
+                <td>
+                  <span class="{% if lens.quantity == 0 %}text-danger fw-bold{% elif lens.is_low_stock %}text-warning fw-semibold{% endif %}">
+                    {{ lens.quantity }}
+                  </span>
+                </td>
+                <td>
+                  {% if lens.quantity == 0 %}
+                    <span class="badge bg-danger">Empty</span>
+                  {% elif lens.is_low_stock %}
+                    <span class="badge bg-warning text-dark">Low</span>
+                  {% else %}
+                    <span class="badge bg-success">OK</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7" class="text-center text-muted py-4">No lens blanks in inventory.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card-footer d-flex justify-content-between align-items-center">
+        <span class="text-muted small">{{ lenses|length }} total drawers</span>
+        <button type="button" class="btn btn-primary" id="printBtn" disabled>
+          <i class="bi bi-printer me-1"></i>Print Selected Labels
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-eye me-2"></i>Label Preview
+      </div>
+      <div class="card-body d-flex justify-content-center align-items-center py-4"
+           style="min-height:180px;">
+        {# Static preview mimicking the printed label #}
+        <div style="
+          width: 240px;
+          height: 144px;
+          border: 2px solid var(--border);
+          border-radius: 6px;
+          display: flex;
+          overflow: hidden;
+          background: white;
+          color: #111;
+          font-family: sans-serif;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+        ">
+          <div style="flex:1; padding:10px 8px; display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <div style="font-size:1.6rem; font-weight:900; letter-spacing:-1px; line-height:1;">A1</div>
+              <div style="font-size:0.65rem; font-weight:600; color:#555; margin-top:2px;">CR-39</div>
+            </div>
+            <div style="font-size:0.6rem; color:#333; line-height:1.5;">
+              <div><strong>Range:</strong> -6.00 to +2.00</div>
+              <div><strong>BC:</strong> 4.00 &nbsp; <strong>D:</strong> 70.0</div>
+              <div style="margin-top:3px; color:#666;">Qty: 25</div>
+            </div>
+            <div style="font-size:0.55rem; color:#888; border-top:1px solid #ddd; padding-top:4px;">
+              Lens Inventory System
+            </div>
+          </div>
+          <div style="
+            width: 80px;
+            background: #f5f5f5;
+            border-left: 1px solid #ddd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          ">
+            {% if qrcode_available %}
+            <img src="{{ url_for('label_qr_drawer', drawer_location='DEMO') }}"
+                 alt="QR" width="64" height="64"
+                 style="image-rendering:pixelated;"
+                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+            <div style="display:none;font-size:0.6rem;color:#999;text-align:center;padding:4px;">
+              QR<br>Code
+            </div>
+            {% else %}
+            <div style="font-size:0.6rem;color:#999;text-align:center;padding:4px;">
+              QR requires<br><code>qrcode[pil]</code>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header fw-semibold">
+        <i class="bi bi-info-circle me-2 text-primary"></i>About Labels
+      </div>
+      <div class="card-body small text-muted">
+        <ul class="ps-3 mb-0">
+          <li class="mb-1">4 labels per row on standard letter paper</li>
+          <li class="mb-1">Each label: approx. 2.5&Prime; &times; 1.5&Prime;</li>
+          <li class="mb-1">QR code links directly to that drawer on the Drawer Map</li>
+          <li class="mb-1">Scan with any smartphone camera</li>
+          <li>Print dialog opens automatically</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const checkboxes   = document.querySelectorAll('.lens-check');
+  const masterCheck  = document.getElementById('masterCheck');
+  const selectedBadge = document.getElementById('selectedCount');
+  const printBtn     = document.getElementById('printBtn');
+  const selectAll    = document.getElementById('selectAll');
+  const deselectAll  = document.getElementById('deselectAll');
+
+  function updateUI() {
+    const checked = document.querySelectorAll('.lens-check:checked');
+    const n = checked.length;
+    selectedBadge.textContent = n + ' selected';
+    printBtn.disabled = n === 0;
+
+    const total = checkboxes.length;
+    masterCheck.checked = n === total && total > 0;
+    masterCheck.indeterminate = n > 0 && n < total;
+  }
+
+  checkboxes.forEach(cb => cb.addEventListener('change', updateUI));
+
+  masterCheck.addEventListener('change', function () {
+    checkboxes.forEach(cb => { cb.checked = masterCheck.checked; });
+    updateUI();
+  });
+
+  selectAll.addEventListener('click', function () {
+    checkboxes.forEach(cb => { cb.checked = true; });
+    updateUI();
+  });
+
+  deselectAll.addEventListener('click', function () {
+    checkboxes.forEach(cb => { cb.checked = false; });
+    updateUI();
+  });
+
+  // Row click to toggle checkbox (except clicking the checkbox itself)
+  document.querySelectorAll('.lens-row').forEach(row => {
+    row.addEventListener('click', function (e) {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.target.tagName === 'LABEL') return;
+      const cb = row.querySelector('.lens-check');
+      cb.checked = !cb.checked;
+      updateUI();
+    });
+  });
+
+  printBtn.addEventListener('click', function () {
+    const selected = Array.from(document.querySelectorAll('.lens-check:checked'))
+                         .map(cb => cb.value);
+    if (selected.length === 0) return;
+    const url = '/labels/print?drawers=' + selected.join(',');
+    window.open(url, '_blank');
+  });
+
+  updateUI();
+})();
+</script>
+{% endblock %}

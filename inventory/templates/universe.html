@@ -1,0 +1,550 @@
+{% extends "base.html" %}
+{% block title %}Lens Universe{% endblock %}
+
+{% block content %}
+<style>
+  body { overflow: hidden; }
+  #universe-container {
+    position: fixed;
+    top: 56px; /* navbar height */
+    left: 0; right: 0; bottom: 0;
+    background: radial-gradient(ellipse at center, #050a1a 0%, #000005 100%);
+    overflow: hidden;
+  }
+  #universe-canvas {
+    width: 100%; height: 100%;
+    cursor: crosshair;
+  }
+
+  /* HUD overlay */
+  #hud {
+    position: absolute;
+    top: 20px; left: 20px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .hud-title {
+    font-size: 1.4rem; font-weight: 900;
+    background: linear-gradient(135deg, #00d4ff, #7c3aed);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text; letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+  .hud-subtitle { color: #4a5568; font-size: 0.72rem; letter-spacing: 3px; text-transform: uppercase; }
+
+  #stats-hud {
+    position: absolute; top: 20px; right: 20px;
+    z-index: 10; pointer-events: none;
+    text-align: right;
+  }
+  .stat-item {
+    margin-bottom: 6px; font-size: 0.8rem;
+    font-family: monospace;
+  }
+  .stat-value { color: #00d4ff; font-weight: 700; }
+  .stat-label { color: #4a5568; }
+
+  #legend {
+    position: absolute; bottom: 20px; left: 20px;
+    z-index: 10; display: flex; gap: 16px; flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.72rem; color: #94a3b8;
+  }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+  }
+
+  #tooltip {
+    position: absolute; z-index: 20;
+    background: rgba(10, 14, 26, 0.95);
+    border: 1px solid rgba(0,212,255,0.3);
+    border-radius: 10px; padding: 12px 16px;
+    font-size: 0.8rem; color: #e2e8f0;
+    pointer-events: none; display: none;
+    max-width: 220px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 20px rgba(0,212,255,0.1);
+  }
+
+  #controls {
+    position: absolute; bottom: 20px; right: 20px;
+    z-index: 10; display: flex; gap: 8px;
+  }
+  .ctrl-btn {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #94a3b8; padding: 6px 14px;
+    border-radius: 20px; font-size: 0.75rem;
+    cursor: pointer; transition: all 0.2s;
+    pointer-events: all;
+  }
+  .ctrl-btn:hover { background: rgba(0,212,255,0.1); color: #00d4ff; border-color: rgba(0,212,255,0.3); }
+  .ctrl-btn.active { background: rgba(0,212,255,0.15); color: #00d4ff; border-color: rgba(0,212,255,0.4); }
+
+  #search-hud {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 10;
+  }
+  #universe-search {
+    background: rgba(10,14,26,0.8); border: 1px solid rgba(0,212,255,0.3);
+    color: #e2e8f0; padding: 8px 16px; border-radius: 20px;
+    font-size: 0.8rem; width: 250px; outline: none;
+    pointer-events: all;
+  }
+  #universe-search:focus { border-color: rgba(0,212,255,0.7); box-shadow: 0 0 0 3px rgba(0,212,255,0.1); }
+  #universe-search::placeholder { color: #4a5568; }
+</style>
+
+<div id="universe-container">
+  <canvas id="universe-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-title">&#x1F30C; LENS UNIVERSE</div>
+    <div class="hud-subtitle">Particle inventory visualization</div>
+  </div>
+
+  <div id="stats-hud">
+    <div class="stat-item"><span class="stat-value" id="stat-total">0</span> <span class="stat-label">LENS TYPES</span></div>
+    <div class="stat-item"><span class="stat-value" id="stat-units">0</span> <span class="stat-label">TOTAL UNITS</span></div>
+    <div class="stat-item"><span class="stat-value" id="stat-critical">0</span> <span class="stat-label">CRITICAL</span></div>
+    <div class="stat-item"><span class="stat-value" id="stat-fps">60</span> <span class="stat-label">FPS</span></div>
+  </div>
+
+  <div id="search-hud">
+    <input id="universe-search" type="text" placeholder="&#x1F50D; Search lenses..." oninput="filterPlanets(this.value)">
+  </div>
+
+  <div id="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#00d4ff;"></div>CR-39</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#00ff9d;"></div>Polycarbonate</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#fbbf24;"></div>Trivex</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff6b35;"></div>Hi-Index 1.60</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff4757;"></div>Hi-Index 1.67</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7c3aed;"></div>Hi-Index 1.74</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ff69b4;"></div>Other</div>
+  </div>
+
+  <div id="controls">
+    <button class="ctrl-btn active" onclick="toggleMode('orbit')" id="btn-orbit">&#x1F300; ORBIT</button>
+    <button class="ctrl-btn" onclick="toggleMode('scatter')" id="btn-scatter">&#x1F4A5; SCATTER</button>
+    <button class="ctrl-btn" onclick="toggleMode('cluster')" id="btn-cluster">&#x1F535; CLUSTER</button>
+    <button class="ctrl-btn" onclick="resetView()">&#x1F3AF; CENTER</button>
+  </div>
+
+  <div id="tooltip"></div>
+</div>
+
+<script>
+const MATERIAL_COLORS = {
+  'CR-39':          '#00d4ff',
+  'Polycarbonate':  '#00ff9d',
+  'Trivex':         '#fbbf24',
+  'Hi-Index 1.60':  '#ff6b35',
+  'Hi-Index 1.67':  '#ff4757',
+  'Hi-Index 1.74':  '#7c3aed',
+};
+function getMaterialColor(mat) {
+  for (const [key, color] of Object.entries(MATERIAL_COLORS)) {
+    if ((mat || '').includes(key)) return color;
+  }
+  return '#ff69b4';
+}
+
+const canvas = document.getElementById('universe-canvas');
+const ctx = canvas.getContext('2d');
+let planets = [];
+let mode = 'orbit';
+let viewX = 0, viewY = 0, zoom = 1;
+let dragging = false, lastMX = 0, lastMY = 0;
+let hoveredPlanet = null;
+let filterText = '';
+let frameCount = 0, lastFPSTime = Date.now(), fps = 60;
+
+function resize() {
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Load lens data
+fetch('/api/lenses')
+  .then(r => r.json())
+  .then(data => {
+    const lenses = Array.isArray(data) ? data : (data.lenses || []);
+    initPlanets(lenses);
+    document.getElementById('stat-total').textContent = lenses.length;
+    document.getElementById('stat-units').textContent = lenses.reduce((s,l) => s + (l.quantity || 0), 0).toLocaleString();
+    document.getElementById('stat-critical').textContent = lenses.filter(l => l.quantity <= (l.reorder_point || 5)).length;
+  });
+
+function initPlanets(lenses) {
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  planets = lenses.map((lens, i) => {
+    const color = getMaterialColor(lens.material);
+    const qty = Math.max(0, lens.quantity || 0);
+    const maxQty = 50;
+    const size = 4 + (qty / maxQty) * 18;
+    const isLow = qty <= (lens.reorder_point || 5);
+    const isOut = qty === 0;
+
+    // Orbital parameters
+    const orbitRadius = 80 + (i % 8) * 60 + Math.random() * 40;
+    const angle = (i / lenses.length) * Math.PI * 2 + Math.random() * 0.5;
+    const speed = (0.0002 + Math.random() * 0.0003) * (isLow ? 2.5 : 1) * (isOut ? 4 : 1);
+
+    return {
+      id: lens.id,
+      lens,
+      color,
+      size,
+      isLow,
+      isOut,
+      orbitRadius,
+      angle,
+      speed,
+      // Current position (computed)
+      x: cx + Math.cos(angle) * orbitRadius,
+      y: cy + Math.sin(angle) * orbitRadius,
+      // Target for scatter/cluster modes
+      targetX: cx + (Math.random() - 0.5) * canvas.width * 0.8,
+      targetY: cy + (Math.random() - 0.5) * canvas.height * 0.7,
+      // Velocity for physics
+      vx: 0, vy: 0,
+      // Trail
+      trail: [],
+      // Pulse phase
+      pulsePhase: Math.random() * Math.PI * 2,
+      // Flicker for critical items
+      flickerOffset: Math.random() * 1000,
+      // Highlight
+      highlighted: false,
+    };
+  });
+}
+
+function filterPlanets(text) {
+  filterText = text.toLowerCase();
+  planets.forEach(p => {
+    const match = !filterText ||
+      (p.lens.material || '').toLowerCase().includes(filterText) ||
+      (p.lens.drawer_location || '').toLowerCase().includes(filterText) ||
+      String(p.lens.power_min || '').includes(filterText) ||
+      String(p.lens.power_max || '').includes(filterText);
+    p.highlighted = filterText && match;
+    p.dimmed = filterText && !match;
+  });
+}
+
+let currentMode = 'orbit';
+function toggleMode(m) {
+  currentMode = m;
+  document.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`btn-${m}`).classList.add('active');
+
+  if (m === 'scatter') {
+    planets.forEach(p => {
+      p.vx = (Math.random() - 0.5) * 8;
+      p.vy = (Math.random() - 0.5) * 8;
+    });
+  }
+}
+
+function resetView() {
+  viewX = 0; viewY = 0; zoom = 1;
+}
+
+// Mouse events
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  lastMX = e.clientX;
+  lastMY = e.clientY;
+});
+canvas.addEventListener('mousemove', e => {
+  if (dragging) {
+    viewX += (e.clientX - lastMX) / zoom;
+    viewY += (e.clientY - lastMY) / zoom;
+    lastMX = e.clientX; lastMY = e.clientY;
+  }
+
+  // Tooltip
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) / zoom - viewX - canvas.width/(2*zoom) + canvas.width/2;
+  const my = (e.clientY - rect.top) / zoom - viewY - canvas.height/(2*zoom) + canvas.height/2;
+
+  let found = null;
+  for (const p of planets) {
+    const dx = p.x - mx, dy = p.y - my;
+    if (Math.sqrt(dx*dx + dy*dy) < p.size + 8) {
+      found = p;
+      break;
+    }
+  }
+
+  const tt = document.getElementById('tooltip');
+  if (found) {
+    hoveredPlanet = found;
+    const l = found.lens;
+    tt.style.display = 'block';
+    tt.style.left = (e.clientX + 16) + 'px';
+    tt.style.top = (e.clientY - 16) + 'px';
+    tt.innerHTML = `
+      <div style="color:${found.color};font-weight:700;margin-bottom:6px;">${l.material || 'Unknown'}</div>
+      <div style="color:#94a3b8;font-size:0.72rem;margin-bottom:8px;">Drawer ${l.drawer_location || '?'}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+        <div><span style="color:#555;">Qty:</span> <span style="color:${found.isOut ? '#ff0000' : found.isLow ? '#ff4757' : '#00ff9d'};font-weight:700;">${l.quantity}</span></div>
+        <div><span style="color:#555;">Min:</span> <span style="color:#94a3b8;">${l.reorder_point || 5}</span></div>
+        <div><span style="color:#555;">Power:</span> <span style="color:#94a3b8;">${l.power_min || '?'} to ${l.power_max || '?'}</span></div>
+        <div><span style="color:#555;">BC:</span> <span style="color:#94a3b8;">${l.base_curve || '?'}</span></div>
+      </div>
+      ${found.isOut ? '<div style="color:#ff0000;margin-top:6px;font-weight:700;">&#x26A0; OUT OF STOCK</div>' : ''}
+      ${found.isLow && !found.isOut ? '<div style="color:#ff4757;margin-top:6px;">&#x26A0; Low stock</div>' : ''}
+      <div style="color:#4a5568;font-size:0.65rem;margin-top:8px;">Click to open details</div>
+    `;
+  } else {
+    hoveredPlanet = null;
+    tt.style.display = 'none';
+  }
+});
+canvas.addEventListener('mouseup', () => { dragging = false; });
+canvas.addEventListener('mouseleave', () => { dragging = false; document.getElementById('tooltip').style.display = 'none'; });
+canvas.addEventListener('click', e => {
+  if (hoveredPlanet) {
+    window.open(`/history/${hoveredPlanet.id}`, '_blank');
+  }
+});
+canvas.addEventListener('wheel', e => {
+  zoom = Math.max(0.3, Math.min(3, zoom - e.deltaY * 0.001));
+  e.preventDefault();
+}, { passive: false });
+
+// Star background
+const stars = Array.from({length: 200}, () => ({
+  x: Math.random(), y: Math.random(),
+  size: Math.random() * 1.5,
+  opacity: Math.random() * 0.7 + 0.1,
+  twinkle: Math.random() * Math.PI * 2
+}));
+
+function drawStars(t) {
+  stars.forEach(s => {
+    const flicker = 0.5 + 0.5 * Math.sin(t * 0.001 + s.twinkle);
+    ctx.fillStyle = `rgba(255,255,255,${s.opacity * flicker})`;
+    ctx.beginPath();
+    ctx.arc(s.x * canvas.width, s.y * canvas.height, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+// Orbit rings (faint)
+function drawOrbitRings() {
+  const cx = canvas.width / 2 + viewX;
+  const cy = canvas.height / 2 + viewY;
+  const radii = [80, 140, 200, 260, 320, 380, 440, 500];
+  radii.forEach(r => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * zoom, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+}
+
+// Central "star" (the lab)
+function drawCentralStar(t) {
+  const cx = canvas.width / 2 + viewX;
+  const cy = canvas.height / 2 + viewY;
+  const pulse = 8 + 3 * Math.sin(t * 0.002);
+
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, pulse * 4);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(0.3, 'rgba(0,212,255,0.5)');
+  grad.addColorStop(1, 'rgba(0,212,255,0)');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, pulse * 4, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.shadowBlur = 20; ctx.shadowColor = '#00d4ff';
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Label
+  ctx.font = '500 10px Inter';
+  ctx.fillStyle = 'rgba(0,212,255,0.6)';
+  ctx.textAlign = 'center';
+  ctx.fillText('LAB', cx, cy + pulse + 16);
+}
+
+let lastFrame = 0;
+function animate(timestamp) {
+  const dt = timestamp - lastFrame;
+  lastFrame = timestamp;
+
+  // FPS
+  frameCount++;
+  if (timestamp - lastFPSTime > 1000) {
+    fps = Math.round(frameCount * 1000 / (timestamp - lastFPSTime));
+    document.getElementById('stat-fps').textContent = fps;
+    frameCount = 0;
+    lastFPSTime = timestamp;
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Stars (not transformed)
+  drawStars(timestamp);
+
+  // Apply camera transform
+  ctx.save();
+  ctx.translate(canvas.width/2, canvas.height/2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(viewX, viewY);
+  ctx.translate(-canvas.width/2, -canvas.height/2);
+
+  if (currentMode === 'orbit') drawOrbitRings();
+  drawCentralStar(timestamp);
+
+  // Update and draw planets
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+
+  planets.forEach(p => {
+    if (currentMode === 'orbit') {
+      p.angle += p.speed * dt;
+      p.x = cx + Math.cos(p.angle) * p.orbitRadius;
+      p.y = cy + Math.sin(p.angle) * p.orbitRadius;
+    } else if (currentMode === 'scatter') {
+      // Physics: drift with damping
+      p.vx *= 0.99;
+      p.vy *= 0.99;
+      p.x += p.vx;
+      p.y += p.vy;
+      // Bounce off edges
+      if (p.x < 50 || p.x > canvas.width - 50) p.vx *= -0.8;
+      if (p.y < 50 || p.y > canvas.height - 50) p.vy *= -0.8;
+    } else if (currentMode === 'cluster') {
+      // Group by material
+      const materials = Object.keys(MATERIAL_COLORS);
+      const matIndex = materials.findIndex(m => (p.lens.material || '').includes(m));
+      const angle = matIndex >= 0 ? (matIndex / materials.length) * Math.PI * 2 : 0;
+      const targetX = cx + Math.cos(angle) * 180;
+      const targetY = cy + Math.sin(angle) * 180;
+      p.x += (targetX - p.x) * 0.02;
+      p.y += (targetY - p.y) * 0.02;
+      // Add small circular motion within cluster
+      p.angle += p.speed * 0.5 * dt;
+      p.x += Math.cos(p.angle * 3) * 0.5;
+      p.y += Math.sin(p.angle * 3) * 0.5;
+    }
+
+    // Trail
+    p.trail.push({ x: p.x, y: p.y });
+    if (p.trail.length > 20) p.trail.shift();
+
+    // Draw trail
+    if (currentMode === 'orbit' && p.trail.length > 1) {
+      for (let i = 1; i < p.trail.length; i++) {
+        ctx.globalAlpha = (i / p.trail.length) * 0.12;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.size * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(p.trail[i-1].x, p.trail[i-1].y);
+        ctx.lineTo(p.trail[i].x, p.trail[i].y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Glow
+    const glowSize = p.size + 4 + 2 * Math.sin(timestamp * 0.003 + p.pulsePhase);
+    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glowSize * 2.5);
+
+    grad.addColorStop(0, p.color + 'cc');
+    grad.addColorStop(0.5, p.color + '44');
+    grad.addColorStop(1, p.color + '00');
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, glowSize * 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.globalAlpha = p.dimmed ? 0.15 : 0.7;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Planet body
+    const bodyAlpha = p.dimmed ? 0.2 : 1;
+    ctx.globalAlpha = bodyAlpha;
+
+    // Critical items: pulsing red ring
+    if (p.isOut) {
+      const pulseSize = p.size + 4 + 3 * Math.abs(Math.sin(timestamp * 0.006 + p.flickerOffset));
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pulseSize, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff0000';
+      ctx.lineWidth = 2;
+      ctx.shadowBlur = 10; ctx.shadowColor = '#ff0000';
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    } else if (p.isLow) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff4757';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Highlight ring for search
+    if (p.highlighted) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.shadowBlur = 15; ctx.shadowColor = '#ffffff';
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+
+    const bodyGrad = ctx.createRadialGradient(
+      p.x - p.size*0.3, p.y - p.size*0.3, p.size*0.1,
+      p.x, p.y, p.size
+    );
+    bodyGrad.addColorStop(0, '#ffffff');
+    bodyGrad.addColorStop(0.3, p.color);
+    bodyGrad.addColorStop(1, p.color + '88');
+
+    ctx.fillStyle = bodyGrad;
+    ctx.shadowBlur = 6; ctx.shadowColor = p.color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Hover ring
+    if (p === hoveredPlanet) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = 1;
+  });
+
+  ctx.restore();
+
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+{% endblock %}
